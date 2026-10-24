@@ -2667,6 +2667,10 @@ function users_api_settings_payload(PDO $pdo, array $authUser): array
         'database_setup_status' => users_api_database_setup_status($pdo),
         'environment_status' => users_api_environment_status(),
         'backup_year_options' => users_api_backup_available_years($pdo),
+        'staff_permissions' => [
+            'staff_can_dissolve_household' => auth_get_setting($pdo, 'staff_can_dissolve_household', '1') === '1',
+            'staff_can_replace_head' => auth_get_setting($pdo, 'staff_can_replace_head', '1') === '1',
+        ],
     ];
 }
 
@@ -3748,6 +3752,47 @@ try {
             'success' => true,
             'message' => 'Staff account deleted.',
             'data' => users_api_settings_payload($pdo, $authUser),
+        ]);
+    }
+
+    if ($action === 'get_staff_permissions') {
+        users_api_require_role($requesterRole, [AUTH_ROLE_ADMIN, AUTH_ROLE_CAPTAIN]);
+        $canDissolve = auth_get_setting($pdo, 'staff_can_dissolve_household', '1') === '1';
+        $canReplace = auth_get_setting($pdo, 'staff_can_replace_head', '1') === '1';
+        users_api_respond(200, [
+            'success' => true,
+            'staff_can_dissolve_household' => $canDissolve,
+            'staff_can_replace_head' => $canReplace,
+        ]);
+    }
+
+    if ($action === 'update_staff_permissions') {
+        users_api_require_role($requesterRole, [AUTH_ROLE_ADMIN, AUTH_ROLE_CAPTAIN]);
+        $canDissolve = !empty($payload['staff_can_dissolve_household']) ? '1' : '0';
+        $canReplace = !empty($payload['staff_can_replace_head']) ? '1' : '0';
+        $currentUsername = (string) ($authUser['username'] ?? 'system');
+
+        auth_set_setting($pdo, 'staff_can_dissolve_household', $canDissolve, $currentUsername);
+        auth_set_setting($pdo, 'staff_can_replace_head', $canReplace, $currentUsername);
+
+        users_api_audit_log(
+            $authUser,
+            'update_staff_permissions',
+            'updated',
+            sprintf(
+                'Updated staff census permissions — Dissolve Household: %s, Replace Head: %s',
+                $canDissolve === '1' ? 'Enabled' : 'Disabled',
+                $canReplace === '1' ? 'Enabled' : 'Disabled'
+            ),
+            'system_setting',
+            'staff_permissions'
+        );
+
+        users_api_respond(200, [
+            'success' => true,
+            'message' => 'Staff permissions updated successfully.',
+            'staff_can_dissolve_household' => $canDissolve === '1',
+            'staff_can_replace_head' => $canReplace === '1',
         ]);
     }
 

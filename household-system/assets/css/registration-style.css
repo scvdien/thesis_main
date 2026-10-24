@@ -419,6 +419,23 @@ h1,h2,h3,h4,h5,h6{
   color:var(--accent);
   background:#f8fbff;
 }
+.content-meta-actions .back-to-households-btn{
+  color:#334155;
+  border-color:rgba(51,65,85,0.24);
+  background:#fff;
+}
+.content-meta-actions .back-to-households-btn:hover,
+.content-meta-actions .back-to-households-btn:focus{
+  color:#0f172a;
+  border-color:#0d6efd;
+  background:#f1f5f9;
+}
+.back-btn-label-mobile{
+  display:none;
+}
+.back-btn-label-desktop{
+  display:inline;
+}
 .sidebar-toggle{
   display:none;
   border-radius:10px;
@@ -1136,7 +1153,7 @@ body.sidebar-open{
   align-items:center;
   gap:6px;
 }
-#censusForm{ padding-bottom:120px; }
+#censusForm{ padding-bottom:8px; }
 
 #previewModal .modal-content{
   border-radius:18px;
@@ -1807,6 +1824,16 @@ footer.page-footer{
   padding:14px 0 20px;
   margin-top:8px;
 }
+@media (max-width: 768px){
+  footer.page-footer{
+    padding:8px 0 16px;
+    margin-top:4px;
+  }
+  footer.page-footer p{
+    font-size:0.76rem;
+    line-height:1.35;
+  }
+}
 
 .app-toast-container{
   position:fixed !important;
@@ -2027,7 +2054,7 @@ footer.page-footer{
     flex:1 1 auto;
   }
   #censusForm{
-    padding-bottom:156px;
+    padding-bottom:8px;
   }
   .sync-status{
     gap:8px;
@@ -2141,24 +2168,55 @@ footer.page-footer{
     gap:6px;
   }
   .sidebar-members{
-    gap:2px;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:8px 8px;
+    order:3;
+    margin-top:0;
+  }
+  .sidebar-panel-header{
+    grid-column:1;
+    grid-row:1;
+    margin:0;
+    gap:6px;
   }
   .sidebar-add-btn{
-    margin-top:4px;
-    padding:4px 8px;
+    grid-column:2;
+    grid-row:1;
+    width:auto !important;
+    margin:0 !important;
+    padding:5px 12px !important;
+    font-size:0.78rem !important;
+    min-height:34px !important;
+    height:34px !important;
+    border-radius:999px !important;
+    white-space:nowrap;
+    align-self:center;
+    background:rgba(255, 255, 255, 0.22) !important;
+    border:1px solid rgba(255, 255, 255, 0.45) !important;
+    color:#fff !important;
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    box-shadow:0 2px 6px rgba(0,0,0,0.1);
+  }
+  .sidebar-add-btn:hover,
+  .sidebar-add-btn:focus{
+    background:rgba(255, 255, 255, 0.32) !important;
+    border-color:rgba(255, 255, 255, 0.65) !important;
   }
   .sidebar-member-list{
-    gap:4px;
+    grid-column:1 / span 2;
+    grid-row:2;
+    margin-top:4px;
+    gap:6px !important;
   }
   .sidebar-brand{
     order:1;
   }
   .sidebar-nav-section{
     order:2;
-    margin-top:0;
-  }
-  .sidebar-members{
-    order:3;
     margin-top:0;
   }
   .sidebar-footer{
@@ -2194,7 +2252,6 @@ footer.page-footer{
     overflow:visible;
     padding-right:0;
   }
-  .sidebar-add-btn,
   .sidebar-member-item,
   .sidebar-actions .btn{
     min-height:44px;
@@ -2247,13 +2304,17 @@ footer.page-footer{
 
 @media (max-width: 520px){
   .content-meta{
-    width:100%;
-    margin-left:0;
-    align-self:stretch;
+    width:auto;
+    margin-left:auto;
+    align-self:center;
   }
   .content-meta-actions{
-    width:100%;
-    justify-content:flex-start;
+    width:auto;
+    justify-content:flex-end;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-wrap:nowrap;
   }
   .layout{
     padding:18px 12px 24px;
@@ -2267,11 +2328,6 @@ footer.page-footer{
   .content-subtitle-mobile{
     display:block;
     font-size:0.85rem;
-  }
-  .content-meta-actions .btn,
-  .content-meta-actions .badge{
-    width:100%;
-    justify-content:center;
   }
   .content-meta .badge{
     font-size:0.68rem;
@@ -2342,8 +2398,9 @@ footer.page-footer{
     font-size:0.82rem;
   }
   .sidebar-add-btn{
-    width:100%;
-    justify-content:center;
+    width:auto !important;
+    padding:4px 10px !important;
+    font-size:0.75rem !important;
   }
   .sidebar-member-item{
     padding:6px 8px;
@@ -2369,6 +2426,23 @@ footer.page-footer{
   }
 }
 
+@media (max-width: 380px){
+  .back-btn-label-mobile{
+    display:none;
+  }
+  #backToHouseholdsBtn{
+    width:42px;
+    min-width:42px;
+    padding:0;
+    justify-content:center;
+    font-size:0;
+  }
+  #backToHouseholdsBtn i{
+    margin:0;
+    font-size:1.15rem;
+  }
+}
+
 @media (max-width: 767.98px){
   .household-data-primary-row .form-label{
     min-height:0;
@@ -2386,17 +2460,21 @@ footer.page-footer{
 /* Mobile registration polish: preserve the existing form and make it easier to use by touch. */
 @media (max-width: 767.98px){
   html{
-    scroll-padding-top:82px;
+    scroll-padding-top:68px;
+    scroll-padding-bottom:140px;
+    scroll-behavior:smooth;
+    -webkit-overflow-scrolling:touch;
   }
   body{
     background:#f4f7fb;
+    -webkit-overflow-scrolling:touch;
   }
   .layout{
     gap:14px;
     padding:12px 10px max(22px, env(safe-area-inset-bottom));
   }
   #censusForm{
-    padding-bottom:16px;
+    padding-bottom:140px;
   }
   .content-header.mb-4{
     margin-bottom:16px !important;
@@ -2499,18 +2577,44 @@ footer.page-footer{
   }
   .content-meta{
     width:auto;
-    margin-left:0;
+    margin-left:auto;
     align-self:center;
   }
   .content-meta-actions{
     width:auto;
+    display:flex;
+    align-items:center;
+    gap:6px;
+    flex-wrap:nowrap;
+  }
+  .back-btn-label-desktop{
+    display:none;
+  }
+  .back-btn-label-mobile{
+    display:inline;
+  }
+  #backToHouseholdsBtn{
+    width:auto;
+    min-width:0;
+    height:42px;
+    min-height:42px;
+    padding:0 12px;
+    border-radius:12px;
+    font-size:0.82rem;
+    font-weight:700;
+    white-space:nowrap;
+    display:inline-flex;
+    align-items:center;
+    gap:5px;
+    justify-content:center;
+    box-shadow:0 4px 12px rgba(15,23,42,0.06);
   }
   .sidebar-toggle,
   #loadExistingBtn{
-    width:44px;
-    min-width:44px;
-    height:44px;
-    min-height:44px;
+    width:42px;
+    min-width:42px;
+    height:42px;
+    min-height:42px;
     padding:0;
     justify-content:center;
     border-radius:12px;
@@ -2530,29 +2634,86 @@ footer.page-footer{
     padding:8px;
     border-radius:16px;
   }
+  #censusForm .action-bar{
+    bottom:max(8px, env(safe-area-inset-bottom));
+    padding:8px 10px;
+    border-radius:16px;
+    box-shadow:0 -4px 18px rgba(15,23,42,0.12);
+  }
   #censusForm .action-buttons{
-    display:grid;
-    grid-template-columns:repeat(2, minmax(0, 1fr));
-    gap:8px;
+    display:flex !important;
+    flex-direction:row !important;
+    align-items:center !important;
+    justify-content:space-between !important;
+    gap:8px !important;
+    width:100% !important;
   }
   #censusForm .action-buttons .btn{
-    width:100%;
     min-height:46px;
-    padding:8px 10px;
-    justify-content:center;
-    font-size:0.86rem;
-  }
-  #censusForm #saveBtn{
-    grid-column:1 / -1;
-    grid-row:1;
+    height:46px;
+    font-size:0.88rem;
+    font-weight:600;
+    border-radius:12px;
   }
   #censusForm #previewBtn,
+  #censusForm #dissolveHouseholdBtn{
+    display:none !important;
+  }
+  #censusForm #cancelEditBtn,
   #censusForm #clearBtn{
-    grid-row:2;
+    flex:0 0 auto !important;
+    width:auto !important;
+    min-width:80px;
+    padding:8px 12px !important;
+    white-space:nowrap;
   }
-  #censusForm #previewBtn:nth-last-child(2){
-    grid-column:1 / -1;
+  #censusForm #saveBtn{
+    flex:1 1 auto !important;
+    width:auto !important;
   }
+  #censusForm #actionMoreBtn{
+    display:inline-flex !important;
+    flex:0 0 46px !important;
+    width:46px !important;
+    height:46px !important;
+    min-width:46px !important;
+    padding:0 !important;
+    align-items:center !important;
+    justify-content:center !important;
+    border-radius:12px !important;
+    font-size:1.25rem !important;
+    border-color:#cbd5e1;
+    color:#475569;
+    background-color:#fff;
+  }
+  #censusForm #actionMoreBtn:hover,
+  #censusForm #actionMoreBtn:active{
+    background-color:#f1f5f9;
+    color:#0f172a;
+  }
+  #censusForm{
+    padding-bottom:8px !important;
+  }
+  #censusForm .card.section-card:last-of-type{
+    margin-bottom:12px !important;
+  }
+  #censusForm .action-bar{
+    margin-top:0 !important;
+  }
+}
+
+#censusForm #dissolveHouseholdBtn{
+  border-color:#fca5a5;
+  color:#dc2626;
+  font-weight:600;
+  transition:all 0.15s ease-in-out;
+}
+#censusForm #dissolveHouseholdBtn:hover,
+#censusForm #dissolveHouseholdBtn:focus,
+#censusForm #dissolveHouseholdBtn:active{
+  background-color:#fee2e2;
+  border-color:#ef4444;
+  color:#b91c1c;
 }
 
 @media (prefers-reduced-motion: reduce){
@@ -3723,4 +3884,454 @@ body.registration-camera-open{
   .member-modal-profile{
     align-items:flex-start;
   }
+}
+
+/* Mobile Bottom Sheet Picker Drawer */
+.picker-input-wrap {
+  position: relative;
+  display: block;
+  width: 100%;
+}
+.picker-input-wrap .form-control {
+  padding-right: 38px !important;
+  cursor: pointer;
+}
+.picker-input-wrap .picker-chevron {
+  position: absolute;
+  right: 14px;
+  top: 50%;
+  transform: translateY(-50%);
+  color: #64748b;
+  font-size: 0.85rem;
+  pointer-events: none;
+  transition: transform 0.2s ease, color 0.2s ease;
+}
+.picker-input-wrap:hover .picker-chevron {
+  color: #0f4c6b;
+}
+
+.picker-modal-sheet .modal-dialog-bottom {
+  margin: 0;
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  width: 100%;
+  max-width: 100%;
+  transform: translate3d(0, 100%, 0);
+  transition: transform 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.picker-modal-sheet.show .modal-dialog-bottom {
+  transform: translate3d(0, 0, 0);
+}
+.picker-modal-sheet .modal-content {
+  border-top-left-radius: 24px;
+  border-top-right-radius: 24px;
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+  border: 1px solid rgba(226, 232, 240, 0.9);
+  background: #ffffff;
+  box-shadow: 0 -12px 40px rgba(15, 23, 42, 0.16);
+  max-height: 82vh;
+  max-height: 82dvh;
+  display: flex;
+  flex-direction: column;
+}
+.picker-drag-handle {
+  width: 42px;
+  height: 5px;
+  border-radius: 999px;
+  background: #cbd5e1;
+  margin: 10px auto 4px;
+  flex-shrink: 0;
+}
+.picker-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 18px 8px;
+  border-bottom: 1px solid #f1f5f9;
+  flex-shrink: 0;
+}
+.picker-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #0f172a;
+  margin: 0;
+}
+.picker-close-btn {
+  font-size: 0.8rem;
+  padding: 8px;
+}
+.picker-search-bar {
+  padding: 12px 18px 8px;
+  flex-shrink: 0;
+}
+.picker-search-inner {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+.picker-search-icon {
+  position: absolute;
+  left: 14px;
+  color: #94a3b8;
+  font-size: 0.95rem;
+  pointer-events: none;
+}
+.picker-search-input {
+  padding-left: 40px !important;
+  padding-right: 36px !important;
+  border-radius: 12px !important;
+  background: #f8fafc !important;
+  border: 1.5px solid #e2e8f0 !important;
+  font-size: 0.92rem !important;
+  min-height: 46px !important;
+}
+.picker-search-input:focus {
+  background: #fff !important;
+  border-color: #0d6efd !important;
+  box-shadow: 0 0 0 3px rgba(13, 110, 253, 0.12) !important;
+}
+.picker-search-clear {
+  position: absolute;
+  right: 8px;
+  background: none;
+  border: none;
+  color: #94a3b8;
+  padding: 4px;
+}
+.picker-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+  padding: 6px 18px 24px;
+  max-height: 52vh;
+  max-height: 52dvh;
+}
+.picker-search-bar.d-none + .picker-body {
+  padding-top: 14px;
+}
+.picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.picker-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  border-radius: 12px;
+  border: 1px solid #f1f5f9;
+  background: #f8fafc;
+  color: #1e293b;
+  font-weight: 600;
+  font-size: 0.92rem;
+  text-align: left;
+  transition: background 0.15s, border-color 0.15s, transform 0.08s;
+  min-height: 48px;
+  cursor: pointer;
+}
+.picker-item:hover {
+  background: #f1f5f9;
+  border-color: #e2e8f0;
+}
+.picker-item:active {
+  transform: scale(0.99);
+  background: #e2e8f0;
+}
+.picker-item.is-selected {
+  border-color: #0d6efd;
+  background: #eff6ff;
+  color: #0d6efd;
+}
+.picker-item .picker-check {
+  font-size: 1.2rem;
+  opacity: 0;
+  color: #0d6efd;
+  transition: opacity 0.15s;
+}
+.picker-item.is-selected .picker-check {
+  opacity: 1;
+}
+.picker-custom-item {
+  border: 1.5px dashed #0d6efd;
+  background: #eff6ff;
+  color: #0284c7;
+  margin-bottom: 8px;
+}
+.picker-custom-item .picker-custom-arrow {
+  font-size: 1.3rem;
+  color: #0d6efd;
+}
+.picker-item-main {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.picker-item-icon-wrap {
+  font-size: 1.1rem;
+}
+.picker-empty-state {
+  text-align: center;
+  padding: 24px 12px;
+  color: #64748b;
+  font-size: 0.9rem;
+}
+
+@media (min-width: 768px) {
+  .picker-modal-sheet .modal-dialog-bottom {
+    position: relative;
+    max-width: 440px;
+    margin: 3rem auto;
+    transform: none !important;
+  }
+  .picker-modal-sheet .modal-content {
+    border-radius: 20px !important;
+    max-height: 80vh !important;
+  }
+  .picker-drag-handle {
+    display: none;
+  }
+}
+
+
+/* Replace Household Head Modal & Mobile Dropdown Enhancements */
+#replaceHeadModal .modal-content {
+  border-radius: 20px;
+  box-shadow: 0 20px 45px rgba(15, 23, 42, 0.22);
+}
+
+#replaceHeadModal .form-select,
+#replaceHeadModal .form-control {
+  min-height: 48px;
+  font-size: 16px;
+  border-radius: 12px;
+  line-height: 1.4;
+  background-color: #fff;
+}
+
+#replaceHeadModal .form-select {
+  padding: 0.65rem 2.5rem 0.65rem 0.95rem;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  color: #1e293b;
+  font-weight: 500;
+}
+
+#replaceHeadModal .form-select option {
+  font-size: 15px;
+  padding: 8px 12px;
+  color: #1e293b;
+}
+
+#replaceHeadModal .form-label {
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  color: #475569;
+  text-transform: uppercase;
+}
+
+.picker-item .option-label {
+  word-break: break-word;
+  white-space: normal;
+  text-align: left;
+}
+
+.picker-item-main {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+@media (max-width: 575.98px) {
+  #replaceHeadModal .modal-dialog {
+    margin: 0.75rem auto;
+    max-width: calc(100vw - 20px);
+    width: auto;
+  }
+  #replaceHeadModal .modern-modal {
+    padding: 20px 16px !important;
+    border-radius: 18px !important;
+  }
+  #replaceHeadModal .modal-title {
+    font-size: 1.15rem;
+  }
+  #replaceHeadModal .modal-icon i {
+    font-size: 2.2rem !important;
+  }
+  #replaceHeadModal p.text-muted {
+    font-size: 0.82rem;
+    line-height: 1.4;
+  }
+  #replaceHeadModal .btn-modern {
+    min-height: 44px;
+    font-size: 0.9rem;
+    padding: 8px 18px;
+    flex: 1 1 calc(50% - 8px);
+  }
+}
+
+
+/* Change Head Pill Button in Section A Header (Option 1) */
+.head-section-header {
+  flex-wrap: nowrap !important;
+  gap: 8px !important;
+}
+
+.head-section-title-wrap {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.head-section-title {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 700;
+}
+
+.change-head-pill-btn {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  border-radius: 999px !important;
+  font-size: 0.8rem !important;
+  font-weight: 600 !important;
+  padding: 4px 14px !important;
+  min-height: 32px !important;
+  height: 32px !important;
+  display: inline-flex;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  background: #f59e0b !important;
+  border: 1px solid #d97706 !important;
+  color: #1e293b !important;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+  transition: all 0.18s ease;
+  cursor: pointer;
+}
+
+.change-head-pill-btn.d-none {
+  display: none !important;
+}
+
+.change-head-pill-btn:hover,
+.change-head-pill-btn:focus {
+  background: #d97706 !important;
+  border-color: #b45309 !important;
+  color: #fff !important;
+  box-shadow: 0 2px 6px rgba(217, 119, 6, 0.28);
+}
+
+.change-head-pill-btn i {
+  font-size: 0.95rem;
+  line-height: 1;
+}
+
+.change-head-label-desktop {
+  display: inline;
+}
+
+.change-head-label-mobile {
+  display: none;
+}
+
+@media (max-width: 767.98px) {
+  .head-section-header {
+    flex-wrap: nowrap !important;
+    padding: 10px 12px !important;
+  }
+  .head-section-title {
+    font-size: 0.84rem;
+  }
+  .change-head-label-desktop {
+    display: none;
+  }
+  .change-head-label-mobile {
+    display: inline;
+  }
+  .change-head-pill-btn {
+    padding: 4px 10px !important;
+    font-size: 0.74rem !important;
+    min-height: 29px !important;
+    height: 29px !important;
+    gap: 4px !important;
+  }
+
+.change-head-pill-btn.d-none {
+  display: none !important;
+}
+  .change-head-pill-btn i {
+    font-size: 0.85rem;
+  }
+}
+
+@media (max-width: 380px) {
+  .head-section-title {
+    font-size: 0.78rem;
+  }
+  .change-head-pill-btn {
+    padding: 3px 8px !important;
+    font-size: 0.7rem !important;
+    min-height: 26px !important;
+    height: 26px !important;
+  }
+
+.change-head-pill-btn.d-none {
+  display: none !important;
+}
+}
+
+
+#censusForm #actionMoreBtn{
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  min-height:42px;
+  height:42px;
+  padding:0 12px;
+  border-radius:12px;
+  font-weight:600;
+  font-size:0.88rem;
+  border-color:#cbd5e1;
+  color:#475569;
+  background-color:#fff;
+}
+#censusForm #actionMoreBtn:hover,
+#censusForm #actionMoreBtn:active{
+  background-color:#f1f5f9;
+  color:#0f172a;
+  border-color:#94a3b8;
+}
+#moreActionsModal #sheetReplaceHeadBtn:hover,
+#moreActionsModal #sheetReplaceHeadBtn:active{
+  background-color:#fef3c7 !important;
+}
+.more-action-icon{
+  width:42px;
+  height:42px;
+  min-width:42px;
+  border-radius:50%;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+}
+#moreActionsModal.picker-modal-sheet .modal-content{
+  padding-bottom:max(24px, env(safe-area-inset-bottom)) !important;
+}
+#moreActionsModal .list-group-item{
+  transition:all 0.15s ease-in-out;
+}
+#moreActionsModal .list-group-item:hover,
+#moreActionsModal .list-group-item:active{
+  background-color:#e2e8f0 !important;
+}
+#moreActionsModal #sheetDissolveBtn:hover,
+#moreActionsModal #sheetDissolveBtn:active{
+  background-color:#fee2e2 !important;
 }

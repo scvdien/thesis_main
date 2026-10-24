@@ -727,6 +727,17 @@ const applySettingsPayload = (payload) => {
   settingsState.databaseSetupStatus = normalizeDatabaseSetupStatus(payload.database_setup_status);
   settingsState.environmentStatus = normalizeEnvironmentStatus(payload.environment_status);
   settingsState.backupYearOptions = normalizeBackupYearOptions(payload.backup_year_options);
+  if (payload.staff_permissions && typeof payload.staff_permissions === 'object') {
+    const perm = payload.staff_permissions;
+    const toggleReplace = document.getElementById('toggleStaffReplaceHead');
+    const toggleDissolve = document.getElementById('toggleStaffDissolveHousehold');
+    if (toggleReplace && typeof perm.staff_can_replace_head === 'boolean') {
+      toggleReplace.checked = perm.staff_can_replace_head;
+    }
+    if (toggleDissolve && typeof perm.staff_can_dissolve_household === 'boolean') {
+      toggleDissolve.checked = perm.staff_can_dissolve_household;
+    }
+  }
 };
 
 const usersApiFetch = async (method = 'GET', payload = null) => {
@@ -4456,6 +4467,70 @@ staffAccountsList?.addEventListener('click', (event) => {
     requestStaffDeleteById(staffId);
   }
 });
+
+// Field Staff Permissions Handler (Secretary Control)
+const toggleStaffReplaceHead = document.getElementById("toggleStaffReplaceHead");
+const toggleStaffDissolveHousehold = document.getElementById("toggleStaffDissolveHousehold");
+const saveStaffPermissionsBtn = document.getElementById("saveStaffPermissionsBtn");
+const staffPermissionsNotice = document.getElementById("staffPermissionsNotice");
+
+const saveStaffPermissions = async () => {
+  if (!toggleStaffReplaceHead || !toggleStaffDissolveHousehold) return;
+  const canReplace = toggleStaffReplaceHead.checked;
+  const canDissolve = toggleStaffDissolveHousehold.checked;
+
+  if (saveStaffPermissionsBtn) {
+    saveStaffPermissionsBtn.disabled = true;
+    saveStaffPermissionsBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Saving...';
+  }
+  if (staffPermissionsNotice) {
+    staffPermissionsNotice.textContent = 'Saving permissions...';
+    staffPermissionsNotice.className = 'small text-muted';
+  }
+
+  try {
+    const response = await fetch(USERS_API_ENDPOINT, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken
+      },
+      body: JSON.stringify({
+        action: 'update_staff_permissions',
+        staff_can_replace_head: canReplace ? 1 : 0,
+        staff_can_dissolve_household: canDissolve ? 1 : 0
+      })
+    });
+    let data = {};
+    try {
+      data = await response.json();
+    } catch {
+      data = {};
+    }
+    if (!response.ok || !data.success) {
+      throw new Error(data.error || 'Failed to update permissions.');
+    }
+    if (staffPermissionsNotice) {
+      staffPermissionsNotice.textContent = '✓ Field staff permissions updated successfully.';
+      staffPermissionsNotice.className = 'small text-success fw-semibold';
+    }
+  } catch (err) {
+    if (staffPermissionsNotice) {
+      staffPermissionsNotice.textContent = err.message || 'Error updating permissions.';
+      staffPermissionsNotice.className = 'small text-danger fw-semibold';
+    }
+  } finally {
+    if (saveStaffPermissionsBtn) {
+      saveStaffPermissionsBtn.disabled = false;
+      saveStaffPermissionsBtn.innerHTML = '<i class="bi bi-check2-circle me-1"></i> Save Permissions';
+    }
+  }
+};
+
+toggleStaffReplaceHead?.addEventListener("change", saveStaffPermissions);
+toggleStaffDissolveHousehold?.addEventListener("change", saveStaffPermissions);
+saveStaffPermissionsBtn?.addEventListener("click", saveStaffPermissions);
 
 backupRestoreConfirmBtn?.addEventListener('click', () => {
   resolveBackupRestoreConfirmRequest(true);

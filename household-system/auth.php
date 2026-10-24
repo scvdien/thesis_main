@@ -1789,3 +1789,43 @@ HTML;
         '__HEARTBEAT_MS__' => (string) AUTH_PRESENCE_HEARTBEAT_INTERVAL_MS,
     ]);
 }
+
+function auth_ensure_system_settings_table(PDO $pdo): void
+{
+    $pdo->exec(
+        "CREATE TABLE IF NOT EXISTS `system_settings` (
+            `setting_key` VARCHAR(64) NOT NULL PRIMARY KEY,
+            `setting_value` TEXT NOT NULL,
+            `updated_at` DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+            `updated_by` VARCHAR(100) DEFAULT NULL
+        ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci"
+    );
+}
+
+function auth_get_setting(PDO $pdo, string $key, string $default = ''): string
+{
+    try {
+        auth_ensure_system_settings_table($pdo);
+        $stmt = $pdo->prepare('SELECT `setting_value` FROM `system_settings` WHERE `setting_key` = :key LIMIT 1');
+        $stmt->execute(['key' => $key]);
+        $val = $stmt->fetchColumn();
+        return ($val !== false && $val !== null) ? (string) $val : $default;
+    } catch (Throwable) {
+        return $default;
+    }
+}
+
+function auth_set_setting(PDO $pdo, string $key, string $value, string $updatedBy = ''): bool
+{
+    try {
+        auth_ensure_system_settings_table($pdo);
+        $stmt = $pdo->prepare(
+            'INSERT INTO `system_settings` (`setting_key`, `setting_value`, `updated_by`)
+             VALUES (:key, :value, :updated_by)
+             ON DUPLICATE KEY UPDATE `setting_value` = VALUES(`setting_value`), `updated_by` = VALUES(`updated_by`)'
+        );
+        return $stmt->execute(['key' => $key, 'value' => $value, 'updated_by' => $updatedBy]);
+    } catch (Throwable) {
+        return false;
+    }
+}

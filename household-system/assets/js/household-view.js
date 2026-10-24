@@ -61,6 +61,7 @@ const HOUSEHOLD_API_ENDPOINT = 'registration-sync.php';
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 const REGISTRATION_HEAD_KEY = 'household_head_data';
 const REGISTRATION_MEMBERS_KEY = 'household_members';
+const REGISTRATION_REMOVED_MEMBERS_KEY = 'household_removed_members';
 const REGISTRATION_MEMBER_EDIT_KEY = 'household_member_edit_index';
 const REGISTRATION_HOUSEHOLD_PHOTO_KEY = 'household_registration_photo_id';
 const REGISTRATION_HEAD_PHOTO_KEY = 'household_head_profile_photo_id';
@@ -80,6 +81,7 @@ const storage = window.createIndexedStorageProxy
       HV_TEMP_EDIT_KEY,
       HV_CONTEXT_KEY,
       HV_RESULT_KEY,
+      REGISTRATION_REMOVED_MEMBERS_KEY,
       REGISTRATION_HOUSEHOLD_PHOTO_KEY,
       REGISTRATION_HEAD_PHOTO_KEY,
       REGISTRATION_RECORDS_KEY,
@@ -89,6 +91,8 @@ const storage = window.createIndexedStorageProxy
 
 const memberDetailsModalEl = document.getElementById('memberDetailsModal');
 const memberDetailsModal = memberDetailsModalEl ? new bootstrap.Modal(memberDetailsModalEl) : null;
+const hvDeleteMemberModalEl = document.getElementById('hvDeleteMemberModal');
+const hvDeleteMemberModal = hvDeleteMemberModalEl ? new bootstrap.Modal(hvDeleteMemberModalEl) : null;
 const profilePhotoModalEl = document.getElementById('profilePhotoModal');
 const profilePhotoModal = profilePhotoModalEl ? new bootstrap.Modal(profilePhotoModalEl) : null;
 const profilePhotoPreview = document.getElementById('profilePhotoPreview');
@@ -538,6 +542,7 @@ const mapMemberFormToViewRow = (memberData = {}, fallbackRelation = 'Member') =>
   const formData = memberData && typeof memberData === 'object' ? { ...memberData } : {};
   const relation = toTextOrEmpty(formData.relation_to_head) || fallbackRelation;
   const fullName = buildFullName(formData, '-');
+  const residentId = toTextOrEmpty(formData.resident_id || formData.resident_code);
 
   return {
     name: fullName,
@@ -549,6 +554,8 @@ const mapMemberFormToViewRow = (memberData = {}, fallbackRelation = 'Member') =>
     education: toTextOrEmpty(formData.education) || '-',
     occupation: toTextOrEmpty(formData.occupation) || '-',
     address: toTextOrEmpty(formData.address) || '-',
+    resident_id: residentId,
+    resident_code: residentId,
     profilePhotoId: normalizeRegistrationPhotoId(formData.profile_photo_id),
     formData
   };
@@ -562,6 +569,9 @@ const mapApiHouseholdToViewRecord = (payload) => {
   const head = (record.head && typeof record.head === 'object') ? record.head : {};
   const rawMembers = Array.isArray(record.members)
     ? record.members.filter((member) => member && typeof member === 'object')
+    : [];
+  const rawRemovedMembers = Array.isArray(record.removed_members)
+    ? record.removed_members.filter((item) => item && typeof item === 'object')
     : [];
 
   const householdId = toTextOrEmpty(apiData.household_id || record.household_id);
@@ -657,7 +667,8 @@ const mapApiHouseholdToViewRecord = (payload) => {
       water: head.water,
       internet: head.internet
     },
-    members: allMembers
+    members: allMembers,
+    removedMembers: rawRemovedMembers
   };
 };
 
@@ -920,9 +931,11 @@ const seedRegistrationEditDraft = async (record) => {
 
   const headDraft = buildRegistrationHeadDraft(record);
   const memberDrafts = buildRegistrationMemberDrafts(record);
+  const removedMembers = Array.isArray(record.removedMembers) ? record.removedMembers : [];
 
   await storage.setItem(REGISTRATION_HEAD_KEY, JSON.stringify(headDraft));
   await storage.setItem(REGISTRATION_MEMBERS_KEY, JSON.stringify(memberDrafts));
+  await storage.setItem(REGISTRATION_REMOVED_MEMBERS_KEY, JSON.stringify(removedMembers));
   const householdPhotoId = firstValidRegistrationPhotoId(
     record.householdPhotoId,
     record.household_photo_id
@@ -1090,6 +1103,82 @@ const renderMembersTable = (members) => {
   }
 };
 
+const formatRemovedActorRole = (roleValue = '') => {
+  const role = toTextOrEmpty(roleValue).toLowerCase();
+  if (role === 'staff') return 'Registration Staff';
+  if (role === 'secretary' || role === 'admin') return 'Secretary / Admin';
+  if (role === 'captain') return 'Barangay Captain';
+  return roleValue || 'Staff';
+};
+
+const getRemovalReasonBadgeClass = (reasonValue = '') => {
+  const lower = toTextOrEmpty(reasonValue).toLowerCase();
+  if (lower.includes('deceased') || lower.includes('namatay')) {
+    return 'bg-danger-subtle text-danger';
+  }
+  if (lower.includes('married') || lower.includes('nag-asawa') || lower.includes('bumukod')) {
+    return 'bg-primary-subtle text-primary';
+  }
+  if (lower.includes('moved') || lower.includes('relocated') || lower.includes('lumipat')) {
+    return 'bg-warning-subtle text-dark';
+  }
+  return 'bg-secondary-subtle text-secondary';
+};
+
+const renderRemovedMembersTable = (removedMembers = []) => {
+  const card = document.getElementById('hv-card-removed-members');
+  const tbody = document.getElementById('hvRemovedMembersTable');
+  const label = document.getElementById('hvRemovedMembersLabel');
+  const list = Array.isArray(removedMembers)
+    ? removedMembers.filter((item) => item && typeof item === 'object')
+    : [];
+
+  if (!card || !tbody) return;
+  if (!list.length) {
+    card.hidden = true;
+    tbody.innerHTML = '<tr><td colspan="7" class="text-muted text-center">No removed members recorded for this year.</td></tr>';
+    if (label) label.textContent = '0 removed';
+    return;
+  }
+
+  card.hidden = false;
+  if (label) {
+    label.textContent = `${list.length} ${list.length === 1 ? 'former member' : 'former members'}`;
+  }
+
+  tbody.innerHTML = list.map((item, idx) => {
+    const name = toTextOrEmpty(item.full_name) || 'Member';
+    const relation = toTextOrEmpty(item.relation_to_head) || 'Member';
+    const age = toTextOrEmpty(item.age) || '-';
+    const sex = toMemberSex(item.sex || '');
+    const ageSex = `${age === '-' ? '-' : `${age} yrs`} / ${sex}`;
+    const reason = toTextOrEmpty(item.reason) || 'Unspecified';
+    const notes = toTextOrEmpty(item.notes);
+    const badgeClass = getRemovalReasonBadgeClass(reason);
+    const actorName = toTextOrEmpty(item.removed_by_name || item.removed_by_username) || 'System User';
+    const actorRole = formatRemovedActorRole(item.removed_by_role);
+    const removedAt = formatServerDate(item.removed_at);
+
+    return `
+      <tr>
+        <td>${idx + 1}</td>
+        <td class="fw-semibold">${escapeHtml(name)}</td>
+        <td>${escapeHtml(relation)}</td>
+        <td>${escapeHtml(ageSex)}</td>
+        <td>
+          <span class="badge ${badgeClass}">${escapeHtml(reason)}</span>
+          ${notes ? `<div class="small text-muted mt-1">${escapeHtml(notes)}</div>` : ''}
+        </td>
+        <td>
+          <div>${escapeHtml(actorName)}</div>
+          <div class="small text-muted">${escapeHtml(actorRole)}</div>
+        </td>
+        <td class="text-muted small">${escapeHtml(removedAt)}</td>
+      </tr>
+    `;
+  }).join('');
+};
+
 const hydratePage = (record) => {
   currentRecord = record;
 
@@ -1103,6 +1192,7 @@ const hydratePage = (record) => {
   const housing = record.housing || {};
   const health = record.health || {};
   const members = record.members || [];
+  const removedMembers = record.removedMembers || [];
 
   setRegistrationPhotoFrame(
     document.getElementById('hvHeadPhoto'),
@@ -1186,6 +1276,7 @@ const hydratePage = (record) => {
   setText('hvHouseInternet', housing.internet);
 
   renderMembersTable(members);
+  renderRemovedMembersTable(removedMembers);
 };
 
 const openMemberDetails = (memberIndex) => {
@@ -1288,6 +1379,43 @@ const openMemberEdit = async (memberIndex) => {
   window.location.href = `member.php?${params.toString()}`;
 };
 
+const deleteMemberFromServer = async ({ residentId, householdId, memberOrder, reason, notes }) => {
+  const response = await fetch(HOUSEHOLD_API_ENDPOINT, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(csrfToken ? { 'X-CSRF-Token': csrfToken } : {})
+    },
+    body: JSON.stringify({
+      action: 'delete_member',
+      resident_id: toTextOrEmpty(residentId),
+      household_id: toTextOrEmpty(householdId),
+      member_order: Number(memberOrder || 0),
+      reason: toTextOrEmpty(reason),
+      notes: toTextOrEmpty(notes)
+    })
+  });
+
+  let payload = null;
+  try {
+    payload = await response.json();
+  } catch (error) {
+    payload = null;
+  }
+
+  if (!response.ok || !payload || payload.success !== true) {
+    const message = payload && payload.error
+      ? String(payload.error)
+      : `Failed to remove household member (${response.status}).`;
+    throw new Error(message);
+  }
+
+  return payload;
+};
+
+let pendingDeleteMemberIndex = -1;
+
 const deleteActiveMember = () => {
   if (!canEdit || !currentRecord || !currentRecord.members) return;
   if (activeMemberIndex < 0 || !currentRecord.members[activeMemberIndex]) return;
@@ -1301,17 +1429,28 @@ const deleteActiveMember = () => {
     return;
   }
 
-  const confirmed = window.confirm(`Delete ${memberName} from this household?`);
-  if (!confirmed) return;
-
-  currentRecord.members.splice(activeMemberIndex, 1);
-  if (currentRecord.household) {
-    currentRecord.household.numMembers = currentRecord.members.length;
+  pendingDeleteMemberIndex = activeMemberIndex;
+  const messageEl = document.getElementById('hvDeleteMemberMessage');
+  const reasonSelect = document.getElementById('hvDeleteMemberReasonSelect');
+  const otherReasonWrap = document.getElementById('hvDeleteMemberOtherReasonWrap');
+  const reasonNotes = document.getElementById('hvDeleteMemberReasonNotes');
+  const reasonError = document.getElementById('hvDeleteMemberReasonError');
+  if (messageEl) {
+    messageEl.textContent = `Select the reason for removing ${memberName} from this household. This will be recorded for Admin/Secretary review.`;
   }
+  if (reasonSelect) {
+    reasonSelect.value = '';
+    reasonSelect.classList.remove('is-invalid');
+  }
+  otherReasonWrap?.classList.add('d-none');
+  if (reasonNotes) {
+    reasonNotes.value = '';
+    reasonNotes.classList.remove('is-invalid');
+  }
+  reasonError?.classList.add('d-none');
 
-  activeMemberIndex = -1;
   memberDetailsModal?.hide();
-  hydratePage(currentRecord);
+  hvDeleteMemberModal?.show();
 };
 
 const main = async () => {
@@ -1340,6 +1479,7 @@ const main = async () => {
     setText('hvId', '-');
     setText('hvUpdated', '-');
     renderMembersTable([]);
+    renderRemovedMembersTable([]);
     return;
   }
 
@@ -1349,6 +1489,7 @@ const main = async () => {
     setText('hvId', applyHouseholdYear(requestedId, selectedYear) || requestedId);
     setText('hvUpdated', '-');
     renderMembersTable([]);
+    renderRemovedMembersTable([]);
     const statusEl = document.getElementById('hvStatus');
     if (statusEl) {
       statusEl.textContent = navigator.onLine === false ? 'Not Cached' : 'Unavailable';
@@ -1374,7 +1515,13 @@ const main = async () => {
   const deleteConfirmBtn = document.getElementById('viewDeleteConfirmBtn');
   const memberDetailsEditBtn = document.getElementById('memberDetailsEditBtn');
   const memberDetailsDeleteBtn = document.getElementById('memberDetailsDeleteBtn');
+  const hvDeleteMemberConfirmBtn = document.getElementById('hvDeleteMemberConfirmBtn');
+  const hvDeleteMemberReasonSelect = document.getElementById('hvDeleteMemberReasonSelect');
+  const hvDeleteMemberOtherReasonWrap = document.getElementById('hvDeleteMemberOtherReasonWrap');
+  const hvDeleteMemberReasonNotes = document.getElementById('hvDeleteMemberReasonNotes');
+  const hvDeleteMemberReasonError = document.getElementById('hvDeleteMemberReasonError');
   let isDeletingHousehold = false;
+  let isDeletingMember = false;
 
   if (deleteBtn && deleteModal) {
     deleteBtn.addEventListener('click', () => {
@@ -1460,6 +1607,103 @@ const main = async () => {
   });
 
   memberDetailsDeleteBtn?.addEventListener('click', deleteActiveMember);
+
+  hvDeleteMemberReasonSelect?.addEventListener('change', () => {
+    const selectedValue = toTextOrEmpty(hvDeleteMemberReasonSelect.value);
+    hvDeleteMemberReasonSelect.classList.remove('is-invalid');
+    if (hvDeleteMemberOtherReasonWrap) {
+      const isOther = selectedValue === 'Other';
+      hvDeleteMemberOtherReasonWrap.classList.toggle('d-none', !isOther);
+      if (isOther) {
+        hvDeleteMemberReasonNotes?.focus();
+      } else if (hvDeleteMemberReasonNotes) {
+        hvDeleteMemberReasonNotes.value = '';
+        hvDeleteMemberReasonNotes.classList.remove('is-invalid');
+      }
+    }
+    if (selectedValue) {
+      hvDeleteMemberReasonError?.classList.add('d-none');
+    }
+  });
+
+  hvDeleteMemberReasonNotes?.addEventListener('input', () => {
+    if (toTextOrEmpty(hvDeleteMemberReasonNotes.value)) {
+      hvDeleteMemberReasonNotes.classList.remove('is-invalid');
+      hvDeleteMemberReasonError?.classList.add('d-none');
+    }
+  });
+
+  hvDeleteMemberConfirmBtn?.addEventListener('click', async () => {
+    if (!canEdit || !currentRecord || isDeletingMember) return;
+    if (pendingDeleteMemberIndex < 0 || !currentRecord.members?.[pendingDeleteMemberIndex]) return;
+
+    const selectedReason = toTextOrEmpty(hvDeleteMemberReasonSelect?.value);
+    const notesText = toTextOrEmpty(hvDeleteMemberReasonNotes?.value);
+    if (!selectedReason) {
+      hvDeleteMemberReasonSelect?.classList.add('is-invalid');
+      if (hvDeleteMemberReasonError) {
+        hvDeleteMemberReasonError.textContent = 'Please select a reason for removing this member.';
+        hvDeleteMemberReasonError.classList.remove('d-none');
+      }
+      hvDeleteMemberReasonSelect?.focus();
+      return;
+    }
+    if (selectedReason === 'Other' && !notesText) {
+      hvDeleteMemberReasonNotes?.classList.add('is-invalid');
+      if (hvDeleteMemberReasonError) {
+        hvDeleteMemberReasonError.textContent = 'Please specify the reason for removing this member.';
+        hvDeleteMemberReasonError.classList.remove('d-none');
+      }
+      hvDeleteMemberReasonNotes?.focus();
+      return;
+    }
+
+    const resolvedReason = selectedReason === 'Other' ? `Other: ${notesText}` : selectedReason;
+    const member = currentRecord.members[pendingDeleteMemberIndex];
+    const memberFormData = toMemberFormData(member, currentRecord);
+    const residentId = toTextOrEmpty(member.resident_id || member.resident_code || memberFormData.resident_id || memberFormData.resident_code);
+    const householdId = toTextOrEmpty(currentRecord.id);
+
+    isDeletingMember = true;
+    hvDeleteMemberConfirmBtn.disabled = true;
+    const originalLabel = hvDeleteMemberConfirmBtn.textContent;
+    hvDeleteMemberConfirmBtn.textContent = 'Removing...';
+
+    try {
+      const response = await deleteMemberFromServer({
+        residentId,
+        householdId,
+        memberOrder: pendingDeleteMemberIndex,
+        reason: resolvedReason,
+        notes: ''
+      });
+
+      const refreshed = await fetchHouseholdFromServer(householdId).catch(() => null);
+      if (refreshed) {
+        currentRecord = refreshed;
+      } else {
+        currentRecord.members.splice(pendingDeleteMemberIndex, 1);
+        if (currentRecord.household) {
+          currentRecord.household.numMembers = currentRecord.members.length;
+        }
+        if (Array.isArray(response?.removed_members)) {
+          currentRecord.removedMembers = response.removed_members;
+        }
+      }
+
+      pendingDeleteMemberIndex = -1;
+      activeMemberIndex = -1;
+      hvDeleteMemberModal?.hide();
+      hydratePage(currentRecord);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : 'Unable to remove household member right now.';
+      window.alert(message);
+    } finally {
+      isDeletingMember = false;
+      hvDeleteMemberConfirmBtn.disabled = false;
+      hvDeleteMemberConfirmBtn.textContent = originalLabel;
+    }
+  });
 };
 
 document.addEventListener('DOMContentLoaded', main);

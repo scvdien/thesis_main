@@ -50,6 +50,9 @@ $dashboardLabel = $isAdminRole ? 'Secretary Dashboard' : 'Barangay Captain Dashb
 $siteStyleVersion = (string) (@filemtime(__DIR__ . '/assets/css/site-style.css') ?: time());
 $settingsScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/settings-scripts.js') ?: time());
 $passwordToggleVersion = (string) (@filemtime(__DIR__ . '/assets/js/password-toggle.js') ?: time());
+$settingsPdo = auth_db();
+$staffCanDissolve = auth_get_setting($settingsPdo, 'staff_can_dissolve_household', '1') === '1';
+$staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', '1') === '1';
 ?>
 <!doctype html>
 <html lang="en">
@@ -125,6 +128,7 @@ $passwordToggleVersion = (string) (@filemtime(__DIR__ . '/assets/js/password-tog
             <div class="settings-nav-title">Administration</div>
             <a href="#admin-account" data-role="captain-only"><i class="bi bi-person-badge"></i>Secretary Account</a>
             <a href="#create-staff-account" data-role="admin-only"><i class="bi bi-people"></i>Manage Staff</a>
+            <a href="#staff-permissions" data-role="admin-only"><i class="bi bi-shield-check"></i>Staff Permissions</a>
           </div>
           <div class="settings-nav-group" data-role="admin-only">
             <div class="settings-nav-title">Data</div>
@@ -412,6 +416,42 @@ $passwordToggleVersion = (string) (@filemtime(__DIR__ . '/assets/js/password-tog
             </div>
             <div class="settings-divider"></div>
             <div class="settings-list" id="staffAccountsList"></div>
+          </section>
+
+          <section class="settings-section settings-panel" style="--delay:0.13s" id="staff-permissions" data-role="admin-only">
+            <div class="settings-section-head">
+              <div>
+                <h5 class="mb-1">Field Staff Action Permissions</h5>
+                <p class="small text-muted mb-0">Control whether field staff can dissolve households or replace household heads during mobile house-to-house census visits.</p>
+              </div>
+              <span class="badge bg-primary-subtle text-primary">Secretary Control</span>
+            </div>
+
+            <div class="list-group list-group-flush border rounded-3 mt-3">
+              <div class="list-group-item d-flex align-items-center justify-content-between py-3 px-3">
+                <div class="me-3">
+                  <div class="fw-semibold text-dark">Allow Field Staff to Replace Household Head</div>
+                  <small class="text-muted d-block">When enabled, staff can replace a deceased or relocated household head with an existing family member.</small>
+                </div>
+                <div class="form-check form-switch fs-4 mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="toggleStaffReplaceHead" <?= $staffCanReplaceHead ? 'checked' : '' ?>>
+                </div>
+              </div>
+
+              <div class="list-group-item d-flex align-items-center justify-content-between py-3 px-3">
+                <div class="me-3">
+                  <div class="fw-semibold text-danger">Allow Field Staff to Dissolve Households</div>
+                  <small class="text-muted d-block">When enabled, staff can remove entire household records if the family has relocated, deceased, or the house was abandoned/demolished.</small>
+                </div>
+                <div class="form-check form-switch fs-4 mb-0">
+                  <input class="form-check-input" type="checkbox" role="switch" id="toggleStaffDissolveHousehold" <?= $staffCanDissolve ? 'checked' : '' ?>>
+                </div>
+              </div>
+            </div>
+
+            <div class="mt-3">
+              <div class="small text-muted" id="staffPermissionsNotice"><i class="bi bi-info-circle me-1"></i> Changes are saved automatically when toggled.</div>
+            </div>
           </section>
 
           <section class="settings-section settings-panel" style="--delay:0.14s" id="rollover-years" data-role="admin-only">

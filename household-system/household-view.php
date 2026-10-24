@@ -35,6 +35,7 @@ $householdViewStyleVersion = (string) (@filemtime(__DIR__ . '/assets/css/househo
 $householdViewScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/household-view.js') ?: time());
 $indexedDbStorageVersion = (string) (@filemtime(__DIR__ . '/assets/js/indexeddb-storage-scripts.js') ?: time());
 $registrationOfflineInitVersion = (string) (@filemtime(__DIR__ . '/assets/js/registration-offline-init.js') ?: time());
+$pickerBottomSheetVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bottom-sheet.js') ?: time());
 ?>
 <!doctype html>
 <html lang="en">
@@ -337,6 +338,25 @@ $registrationOfflineInitVersion = (string) (@filemtime(__DIR__ . '/assets/js/reg
             </table>
           </div>
         </div>
+
+        <div class="hv-card" id="hv-card-removed-members" hidden>
+          <div class="hv-head d-flex justify-content-between align-items-center">
+            <span><i class="bi bi-person-dash-fill text-danger"></i> Removed / Former Members</span>
+            <span class="text-muted small" id="hvRemovedMembersLabel">0 removed</span>
+          </div>
+          <div class="table-responsive">
+            <table class="table align-middle mb-0">
+              <thead>
+                <tr>
+                  <th>#</th><th>Name</th><th>Relation</th><th>Age / Sex</th><th>Reason for Removal</th><th>Removed By</th><th>Date Removed</th>
+                </tr>
+              </thead>
+              <tbody id="hvRemovedMembersTable">
+                <tr><td colspan="7" class="text-muted text-center">No removed members recorded for this year.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
       </section>
     </main>
   </div>
@@ -351,6 +371,49 @@ $registrationOfflineInitVersion = (string) (@filemtime(__DIR__ . '/assets/js/reg
         <div class="d-flex justify-content-center gap-2">
           <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
           <button type="button" class="btn btn-danger btn-modern" id="viewDeleteConfirmBtn">Confirm Delete</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- DELETE MEMBER MODAL -->
+  <div class="modal fade" id="hvDeleteMemberModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modern-modal text-center p-4">
+        <div class="modal-icon mb-3 text-danger"><i class="bi bi-person-dash-fill fs-1"></i></div>
+        <h5 class="modal-title mb-2">Remove Household Member</h5>
+        <p class="mb-3" id="hvDeleteMemberMessage">Are you sure you want to remove this member from the household?</p>
+        <div class="text-start mb-3">
+          <label for="hvDeleteMemberReasonSelect" class="form-label fw-semibold small mb-1">Reason for Removal <span class="text-danger">*</span></label>
+          <div class="picker-input-wrap">
+            <input
+              type="text"
+              id="hvDeleteMemberReasonSelect"
+              class="form-control mb-2"
+              list="hvDeleteMemberReasonOptions"
+              placeholder="Select reason..."
+              readonly
+              data-picker="bottom-sheet"
+              data-picker-title="Reason for Removal"
+              data-picker-search="false"
+              data-picker-custom="false"
+            >
+          </div>
+          <datalist id="hvDeleteMemberReasonOptions">
+            <option value="Deceased"></option>
+            <option value="Married / New Household"></option>
+            <option value="Moved Out / Relocated"></option>
+            <option value="Other"></option>
+          </datalist>
+          <div id="hvDeleteMemberOtherReasonWrap" class="mt-2 d-none">
+            <label for="hvDeleteMemberReasonNotes" class="form-label fw-semibold small mb-1">Specify Reason <span class="text-danger">*</span></label>
+            <input type="text" id="hvDeleteMemberReasonNotes" class="form-control" maxlength="160" placeholder="Enter specific reason for removal...">
+          </div>
+          <div id="hvDeleteMemberReasonError" class="text-danger small mt-1 d-none">Please select a reason for removing this member.</div>
+        </div>
+        <div class="d-flex justify-content-center gap-2">
+          <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
+          <button type="button" class="btn btn-danger btn-modern" id="hvDeleteMemberConfirmBtn">Remove Member</button>
         </div>
       </div>
     </div>
@@ -535,5 +598,6 @@ $registrationOfflineInitVersion = (string) (@filemtime(__DIR__ . '/assets/js/reg
 <script src="assets/js/registration-offline-init.js?v=<?= htmlspecialchars($registrationOfflineInitVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="assets/js/responsive-table-scripts.js"></script>
 <script src="assets/js/household-view.js?v=<?= htmlspecialchars($householdViewScriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="assets/js/picker-bottom-sheet.js?v=<?= htmlspecialchars($pickerBottomSheetVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 </body>
 </html>

@@ -44,6 +44,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     ? editRecordYear
     : (isValidRecordYear(requestedRecordYear) ? requestedRecordYear : new Date().getFullYear());
   const MEMBERS_KEY = "household_members";
+  const REMOVED_MEMBERS_KEY = "household_removed_members";
   const EDIT_KEY = "household_member_edit_index";
   const HEAD_KEY = "household_head_data";
   const HOUSEHOLD_PHOTO_ID_KEY = "household_registration_photo_id";
@@ -67,6 +68,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const localStorage = window.createIndexedStorageProxy
     ? window.createIndexedStorageProxy([
         MEMBERS_KEY,
+        REMOVED_MEMBERS_KEY,
         EDIT_KEY,
         HEAD_KEY,
         HOUSEHOLD_PHOTO_ID_KEY,
@@ -274,7 +276,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const sexInput = document.getElementById("sex");
   const pregnantWrap = document.getElementById("pregnantWrap");
   const pregnantRadios = Array.from(document.querySelectorAll('input[name="pregnant"]'));
-  const headEducationSelect = document.getElementById("head_education") || (censusForm ? censusForm.querySelector('select[name="education"]') : null);
+  const headEducationSelect = document.getElementById("head_education") || (censusForm ? censusForm.querySelector('[name="education"]') : null);
   const headEducationSubfields = Array.from(document.querySelectorAll(".head-education-subfield"));
   const householdPhotoInput = document.getElementById("householdPhotoInput");
   const householdPhotoCaptureBtn = document.getElementById("householdPhotoCaptureBtn");
@@ -345,6 +347,38 @@ document.addEventListener("DOMContentLoaded", async () => {
   const duplicateHouseholdModalMessage = document.getElementById("duplicateHouseholdModalMessage");
   const loadExistingBtn = document.getElementById("loadExistingBtn");
   const cancelEditBtn = document.getElementById("cancelEditBtn");
+  const changeHeadBtn = document.getElementById("changeHeadBtn");
+  const replaceHeadModalEl = document.getElementById("replaceHeadModal");
+  const replaceHeadModal = replaceHeadModalEl ? new bootstrap.Modal(replaceHeadModalEl) : null;
+  const replaceHeadCurrentName = document.getElementById("replaceHeadCurrentName");
+  const replaceHeadNoMembersAlert = document.getElementById("replaceHeadNoMembersAlert");
+  const replaceHeadFormFields = document.getElementById("replaceHeadFormFields");
+  const replaceHeadMemberSelect = document.getElementById("replaceHeadMemberSelect");
+  const replaceHeadReasonSelect = document.getElementById("replaceHeadReasonSelect");
+  const replaceHeadOtherReasonWrap = document.getElementById("replaceHeadOtherReasonWrap");
+  const replaceHeadReasonNotes = document.getElementById("replaceHeadReasonNotes");
+  const confirmReplaceHeadBtn = document.getElementById("confirmReplaceHeadBtn");
+  const dissolveHouseholdBtn = document.getElementById("dissolveHouseholdBtn");
+  const replaceHeadToDissolveBtn = document.getElementById("replaceHeadToDissolveBtn");
+  const dissolveHouseholdModalEl = document.getElementById("dissolveHouseholdModal");
+  const dissolveHouseholdModal = dissolveHouseholdModalEl ? new bootstrap.Modal(dissolveHouseholdModalEl) : null;
+  const dissolveHouseholdIdLabel = document.getElementById("dissolveHouseholdIdLabel");
+  const dissolveHouseholdHeadLabel = document.getElementById("dissolveHouseholdHeadLabel");
+  const dissolveReasonSelect = document.getElementById("dissolveReasonSelect");
+  const dissolveOtherReasonWrap = document.getElementById("dissolveOtherReasonWrap");
+  const dissolveReasonNotes = document.getElementById("dissolveReasonNotes");
+  const dissolveErrorAlert = document.getElementById("dissolveErrorAlert");
+  const confirmDissolveHouseholdBtn = document.getElementById("confirmDissolveHouseholdBtn");
+  const actionMoreBtn = document.getElementById("actionMoreBtn");
+  const moreActionsModalEl = document.getElementById("moreActionsModal");
+  const moreActionsModal = moreActionsModalEl ? new bootstrap.Modal(moreActionsModalEl) : null;
+  const sheetReplaceHeadBtn = document.getElementById("sheetReplaceHeadBtn");
+  const userCanDissolve = document.body.dataset.canDissolve !== '0';
+  const userCanReplaceHead = document.body.dataset.canReplaceHead !== '0';
+  const sheetPreviewBtn = document.getElementById("sheetPreviewBtn");
+  const sheetDissolveBtn = document.getElementById("sheetDissolveBtn");
+  const sheetDissolveDivider = document.getElementById("sheetDissolveDivider");
+  const backToHouseholdsBtn = document.getElementById("backToHouseholdsBtn");
   const loadHouseholdModalEl = document.getElementById("loadHouseholdModal");
   const loadHouseholdModal = loadHouseholdModalEl ? new bootstrap.Modal(loadHouseholdModalEl) : null;
   const loadHouseholdYear = document.getElementById("loadHouseholdYear");
@@ -382,6 +416,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const deleteMemberBtn = document.getElementById("deleteMemberBtn");
   const deleteMemberModalEl = document.getElementById("deleteMemberModal");
   const deleteMemberModal = deleteMemberModalEl ? new bootstrap.Modal(deleteMemberModalEl) : null;
+  const deleteMemberModalMessage = document.getElementById("deleteMemberModalMessage");
+  const deleteMemberReasonWrap = document.getElementById("deleteMemberReasonWrap");
+  const deleteMemberReasonSelect = document.getElementById("deleteMemberReasonSelect");
+  const deleteMemberOtherReasonWrap = document.getElementById("deleteMemberOtherReasonWrap");
+  const deleteMemberReasonNotes = document.getElementById("deleteMemberReasonNotes");
+  const deleteMemberReasonError = document.getElementById("deleteMemberReasonError");
   const deleteMemberConfirm = document.getElementById("deleteMemberConfirm");
   let currentMemberIndex = null;
   let syncInProgress = false;
@@ -896,7 +936,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     return nextUrl;
   };
 
-  const canDeleteMembersInCurrentFlow = () => !(isEditMode && currentRole === "staff");
+  const canDeleteMembersInCurrentFlow = () => true;
 
   const syncMemberActionButtons = (members = getMembers()) => {
     const canDeleteMembers = canDeleteMembersInCurrentFlow();
@@ -929,19 +969,50 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     if (cancelEditBtn) {
       cancelEditBtn.classList.remove("d-none");
-      cancelEditBtn.innerHTML = editReturnSource === "household-view"
-        ? '<i class="bi bi-arrow-left"></i> Back to Household'
-        : '<i class="bi bi-arrow-left"></i> Back to Registration';
+      const desktopLabel = editReturnSource === "household-view" ? "Back to Household" : "Back to Registration";
+      cancelEditBtn.innerHTML = `<i class="bi bi-arrow-left"></i> <span class="cancel-edit-text-desktop d-none d-sm-inline">${desktopLabel}</span><span class="cancel-edit-text-mobile d-inline d-sm-none">Back</span>`;
     }
     if (clearBtn) {
       clearBtn.classList.add("d-none");
     }
-  } else if (targetRecordYear !== new Date().getFullYear()) {
-    if (contentSubtitle) {
-      contentSubtitle.textContent = `Registration year: ${targetRecordYear}`;
+    if (changeHeadBtn) {
+      changeHeadBtn.classList.toggle("d-none", !userCanReplaceHead);
     }
-    if (contentSubtitleMobile) {
-      contentSubtitleMobile.textContent = `Year ${targetRecordYear}`;
+    if (dissolveHouseholdBtn) {
+      dissolveHouseholdBtn.classList.toggle("d-none", !userCanDissolve);
+    }
+    if (sheetReplaceHeadBtn) {
+      sheetReplaceHeadBtn.classList.toggle("d-none", !userCanReplaceHead);
+    }
+    if (sheetDissolveBtn) {
+      sheetDissolveBtn.classList.toggle("d-none", !userCanDissolve);
+    }
+    if (sheetDissolveDivider) {
+      sheetDissolveDivider.classList.remove("d-none");
+    }
+  } else {
+    if (changeHeadBtn) {
+      changeHeadBtn.classList.add("d-none");
+    }
+    if (dissolveHouseholdBtn) {
+      dissolveHouseholdBtn.classList.add("d-none");
+    }
+    if (sheetReplaceHeadBtn) {
+      sheetReplaceHeadBtn.classList.add("d-none");
+    }
+    if (sheetDissolveBtn) {
+      sheetDissolveBtn.classList.add("d-none");
+    }
+    if (sheetDissolveDivider) {
+      sheetDissolveDivider.classList.add("d-none");
+    }
+    if (targetRecordYear !== new Date().getFullYear()) {
+      if (contentSubtitle) {
+        contentSubtitle.textContent = `Registration year: ${targetRecordYear}`;
+      }
+      if (contentSubtitleMobile) {
+        contentSubtitleMobile.textContent = `Year ${targetRecordYear}`;
+      }
     }
   }
 
@@ -1525,7 +1596,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
 
   const updateHeadEducationVisibility = () => {
-    const educationSelectEl = headEducationSelect || (censusForm ? censusForm.querySelector('select[name="education"]') : null);
+    const educationSelectEl = headEducationSelect || (censusForm ? censusForm.querySelector('[name="education"]') : null);
     if (!educationSelectEl) return;
     const isNoFormal = String(educationSelectEl.value || "").trim().toLowerCase() === "no formal education";
     const subfields = headEducationSubfields.length > 0 ? headEducationSubfields : Array.from(document.querySelectorAll(".head-education-subfield"));
@@ -1535,10 +1606,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     if (isNoFormal && censusForm) {
       const degreeInput = censusForm.querySelector('input[name="degree"]');
       const schoolNameInput = censusForm.querySelector('input[name="school_name"]');
-      const schoolTypeSelect = censusForm.querySelector('select[name="school_type"]');
-      const dropoutSelect = censusForm.querySelector('select[name="dropout"]');
-      const osySelect = censusForm.querySelector('select[name="osy"]');
-      const studyingSelect = censusForm.querySelector('select[name="currently_studying"]');
+      const schoolTypeSelect = censusForm.querySelector('[name="school_type"]');
+      const dropoutSelect = censusForm.querySelector('[name="dropout"]');
+      const osySelect = censusForm.querySelector('[name="osy"]');
+      const studyingSelect = censusForm.querySelector('[name="currently_studying"]');
 
       if (degreeInput) degreeInput.value = "";
       if (schoolNameInput) schoolNameInput.value = "";
@@ -1571,6 +1642,16 @@ document.addEventListener("DOMContentLoaded", async () => {
     elements.forEach((el) => {
       if (!el.name || stored[el.name] === undefined) return;
       const value = stored[el.name];
+      if (!isEditMode && !String(stored.first_name || "").trim() && !String(stored.last_name || "").trim()) {
+        if (el.name === "employment_status" && (value === "Employed" || !value)) {
+          el.value = "";
+          return;
+        }
+        if (el.name === "work_type" && (value === "Government" || !value)) {
+          el.value = "";
+          return;
+        }
+      }
       if (el.type === "checkbox") {
         const list = Array.isArray(value) ? value : [];
         el.checked = list.includes(el.value);
@@ -1835,6 +1916,10 @@ document.addEventListener("DOMContentLoaded", async () => {
       .filter(Boolean)
       .join(" ");
 
+    const removedMembers = isEditMode
+      ? getRemovedMembers().filter((item) => item && typeof item === "object")
+      : [];
+
     return {
       household_id: householdId,
       client_record_id: String(existingRecord?.client_record_id || "").trim() || createClientRecordId(),
@@ -1845,6 +1930,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       household_photo_id: readPhotoDraftId(HOUSEHOLD_PHOTO_ID_KEY),
       head,
       members,
+      removed_members: removedMembers,
       head_name: headName || "Unnamed household head",
       zone: normalizedZone,
       member_count: members.length + 1,
@@ -1972,6 +2058,9 @@ document.addEventListener("DOMContentLoaded", async () => {
           zone: normalizeZoneLabel(member.zone || zone)
         }))
       : [];
+    const removedMembers = Array.isArray(cleanedRecord.removed_members)
+      ? cleanedRecord.removed_members.filter((entry) => entry && typeof entry === "object")
+      : [];
     const headName = buildHeadNameFromRecord(cleanedRecord) || "Unnamed household head";
     const memberCount = Math.max(
       Number.parseInt(String(cleanedRecord.member_count || ""), 10) || 0,
@@ -1991,6 +2080,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         zone
       },
       members,
+      removed_members: removedMembers,
       member_count: memberCount,
       created_at: String(cleanedRecord.created_at || "").trim(),
       updated_at: String(cleanedRecord.updated_at || cleanedRecord.created_at || "").trim()
@@ -2303,6 +2393,27 @@ document.addEventListener("DOMContentLoaded", async () => {
     setDuplicateIndexCacheEntry(normalizedRecord.record_year, items);
   };
 
+  const removeDuplicateIndexCacheRecord = (householdId) => {
+    const targetId = String(householdId || "").trim();
+    if (!targetId) return;
+    const cache = getDuplicateIndexCache();
+    let changed = false;
+    for (const [yearKey, entry] of Object.entries(cache.years || {})) {
+      if (Array.isArray(entry?.items)) {
+        const nextItems = entry.items.filter(
+          (item) => String(item?.household_id || "").trim() !== targetId
+        );
+        if (nextItems.length !== entry.items.length) {
+          entry.items = nextItems;
+          changed = true;
+        }
+      }
+    }
+    if (changed) {
+      setDuplicateIndexCache(cache);
+    }
+  };
+
   const getDuplicateIndexKeysFromRecord = (record = {}) => {
     if (record && typeof record === "object" && Array.isArray(record.duplicate_keys)) {
       return uniqueNonEmptyStrings(record.duplicate_keys);
@@ -2603,27 +2714,20 @@ document.addEventListener("DOMContentLoaded", async () => {
     const yearText = duplicateYear ? ` for ${duplicateYear}` : "";
     const idText = duplicateId ? ` (${duplicateId})` : "";
     const isPendingDuplicate = duplicateSource === "pending_queue";
-    const titleText = isPendingDuplicate ? "Household Already Pending" : "Household Already Exists";
-    const messageText = isPendingDuplicate
-      ? (duplicateId
-        ? `Household record for ${duplicateHeadName}${idText}${yearText} is already in the pending sync queue. Review the pending item instead of saving a duplicate.`
-        : `Household record for ${duplicateHeadName}${yearText} is already in the pending sync queue. Review the pending item instead of saving a duplicate.`)
-      : (duplicateId
-        ? `Household record for ${duplicateHeadName}${idText}${yearText} already exists. Please check the existing household instead of saving a duplicate.`
-        : `Household record for ${duplicateHeadName}${yearText} already exists. Please check the existing household instead of saving a duplicate.`);
+    const isMemberDuplicate = duplicateSource === "member_duplicate";
+    const titleText = duplicate?.custom_title
+      || (isMemberDuplicate ? "Duplicate Member Detected" : (isPendingDuplicate ? "Household Already Pending" : "Household Already Exists"));
+    const messageText = duplicate?.custom_message
+      || (isPendingDuplicate
+        ? (duplicateId
+          ? `Household record for ${duplicateHeadName}${idText}${yearText} is already in the pending sync queue. Review the pending item instead of saving a duplicate.`
+          : `Household record for ${duplicateHeadName}${yearText} is already in the pending sync queue. Review the pending item instead of saving a duplicate.`)
+        : (duplicateId
+          ? `Household record for ${duplicateHeadName}${idText}${yearText} already exists. Please check the existing household instead of saving a duplicate.`
+          : `Household record for ${duplicateHeadName}${yearText} already exists. Please check the existing household instead of saving a duplicate.`));
 
     if (!duplicateHouseholdModal || !duplicateHouseholdModalEl) {
-      showSyncToast(
-        isPendingDuplicate
-          ? (duplicateId
-            ? `Household record for ${duplicateHeadName}${idText} is already pending sync.`
-            : `Household record for ${duplicateHeadName}${yearText} is already pending sync.`)
-          : (duplicateId
-            ? `Household record for ${duplicateHeadName}${idText} already exists.`
-            : `Household record for ${duplicateHeadName}${yearText} already exists.`),
-        "warning",
-        titleText
-      );
+      showSyncToast(messageText, "warning", titleText);
       return;
     }
 
@@ -2669,6 +2773,71 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
     showSyncToast("Please add at least one household member or check 'Single-Person Household (Living Alone)' before saving.", "warning", "Member Required");
     return false;
+  };
+
+  const buildPersonFullName = (member, fallbackIndex = 0) => {
+    if (!member || typeof member !== "object") {
+      return `Member ${fallbackIndex + 1}`;
+    }
+    const ext = String(member.extension_name || "").trim();
+    const cleanExt = (ext.toLowerCase() === "none") ? "" : ext;
+    const fullName = [
+      member.first_name,
+      member.middle_name,
+      member.last_name,
+      cleanExt
+    ]
+      .map((part) => String(part || "").trim())
+      .filter(Boolean)
+      .join(" ");
+    return fullName || `Member ${fallbackIndex + 1}`;
+  };
+
+  const normalizeMemberNameToken = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+  const isDuplicatePersonName = (a, b) => {
+    if (!a || !b) return false;
+    const firstA = normalizeMemberNameToken(a.first_name);
+    const firstB = normalizeMemberNameToken(b.first_name);
+    const lastA = normalizeMemberNameToken(a.last_name);
+    const lastB = normalizeMemberNameToken(b.last_name);
+    const middleA = normalizeMemberNameToken(a.middle_name);
+    const middleB = normalizeMemberNameToken(b.middle_name);
+    const extA = normalizeMemberNameToken(a.extension_name);
+    const extB = normalizeMemberNameToken(b.extension_name);
+
+    if (!firstA || !lastA || !firstB || !lastB) return false;
+    if (firstA !== firstB || lastA !== lastB) return false;
+    if (middleA && middleB && middleA !== middleB) return false;
+
+    const cleanExtA = (extA === "none") ? "" : extA;
+    const cleanExtB = (extB === "none") ? "" : extB;
+    if (cleanExtA !== cleanExtB) return false;
+
+    return true;
+  };
+
+  const findDuplicateMemberInRecord = (rec) => {
+    const mems = Array.isArray(rec?.members) ? rec.members : [];
+    const head = rec?.head && typeof rec.head === "object" ? rec.head : null;
+
+    for (let i = 0; i < mems.length; i++) {
+      for (let j = i + 1; j < mems.length; j++) {
+        if (isDuplicatePersonName(mems[i], mems[j])) {
+          return {
+            type: "member",
+            name: buildPersonFullName(mems[i], i)
+          };
+        }
+      }
+      if (head && isDuplicatePersonName(head, mems[i])) {
+        return {
+          type: "head",
+          name: buildPersonFullName(mems[i], i)
+        };
+      }
+    }
+    return null;
   };
 
   const showSyncSuccessState = (message) => {
@@ -3254,6 +3423,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       return false;
     }
 
+    const duplicateMember = findDuplicateMemberInRecord(record);
+    if (duplicateMember) {
+      saveModal?.hide();
+      const duplicateMsg = duplicateMember.type === "head"
+        ? `Ang miyembrong si "${duplicateMember.name}" ay kapareho ng pangalan ng Household Head. Hindi maaaring magkaroon ng kaparehong buong pangalan ang miyembro at pinuno ng sambahayan.`
+        : `May magkaparehong miyembro ("${duplicateMember.name}") na nakatala sa sambahayan. Hindi pinahihintulutan ang higit sa isang miyembro na magkapareho ang buong pangalan.`;
+      showDuplicateHouseholdModal({
+        head_name: duplicateMember.name,
+        source: "member_duplicate",
+        custom_message: duplicateMsg,
+        custom_title: duplicateMember.type === "head" ? "Kapareho ng Household Head" : "Duplicate Member Detected"
+      });
+      return false;
+    }
+
     showSavingHouseholdModal({ updating: isEditMode });
     try {
       await syncConnectivityState({ force: true });
@@ -3595,6 +3779,22 @@ document.addEventListener("DOMContentLoaded", async () => {
     localStorage.setItem(MEMBERS_KEY, JSON.stringify(members));
   };
 
+  const getRemovedMembers = () => {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(REMOVED_MEMBERS_KEY) || "[]");
+      return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item === "object") : [];
+    } catch {
+      return [];
+    }
+  };
+
+  const setRemovedMembers = (removedMembers) => {
+    const normalized = Array.isArray(removedMembers)
+      ? removedMembers.filter((item) => item && typeof item === "object")
+      : [];
+    localStorage.setItem(REMOVED_MEMBERS_KEY, JSON.stringify(normalized));
+  };
+
   const countChildrenFromMembers = (members) => members.filter((member) => {
     const relation = String(member?.relation_to_head || "").trim().toLowerCase();
     return relation === "son" || relation === "daughter";
@@ -3667,6 +3867,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     const draftPhotoIds = getCurrentDraftPhotoIds();
     await localStorage.removeItem(HEAD_KEY);
     await localStorage.removeItem(MEMBERS_KEY);
+    await localStorage.removeItem(REMOVED_MEMBERS_KEY);
     await localStorage.removeItem(EDIT_KEY);
     await localStorage.removeItem(MEMBER_FORM_DRAFT_KEY);
     await localStorage.removeItem(HOUSEHOLD_PHOTO_ID_KEY);
@@ -4496,10 +4697,15 @@ document.addEventListener("DOMContentLoaded", async () => {
         })
       : [];
 
+    const removedMembers = Array.isArray(record.removed_members)
+      ? record.removed_members.filter((row) => row && typeof row === "object")
+      : [];
+
     await localStorage.setItem(HEAD_KEY, JSON.stringify(head));
     await writePhotoDraftId(HOUSEHOLD_PHOTO_ID_KEY, householdPhotoId);
     await writePhotoDraftId(HEAD_PROFILE_PHOTO_ID_KEY, headProfilePhotoId);
     setMembers(members);
+    setRemovedMembers(removedMembers);
 
     if (cacheRecord) {
       upsertRegistrationRecord({
@@ -4511,6 +4717,7 @@ document.addEventListener("DOMContentLoaded", async () => {
           profile_photo_id: headProfilePhotoId
         },
         members,
+        removed_members: removedMembers,
         zone: householdZone,
         head_name: buildHeadNameFromRecord({ ...record, head }) || "Unnamed household head",
         member_count: Math.max(Number(record.member_count || 0), members.length + 1)
@@ -4627,7 +4834,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     sexInput.addEventListener("change", updatePregnantVisibility);
   }
 
-  const headEduEl = headEducationSelect || (censusForm ? censusForm.querySelector('select[name="education"]') : null);
+  const headEduEl = headEducationSelect || (censusForm ? censusForm.querySelector('[name="education"]') : null);
   if (headEduEl) {
     headEduEl.addEventListener("input", () => {
       updateHeadEducationVisibility();
@@ -4829,6 +5036,11 @@ document.addEventListener("DOMContentLoaded", async () => {
             <button type="button" class="btn btn-sm btn-outline-primary view-member" data-index="${index}">
               <i class="bi bi-eye"></i> View
             </button>
+            ${isEditMode ? `
+            <button type="button" class="btn btn-sm btn-outline-warning promote-member" data-index="${index}" title="Make this member the new Household Head">
+              <i class="bi bi-arrow-repeat"></i> Make Head
+            </button>
+            ` : ""}
             ${canDeleteMembers ? `
             <button type="button" class="btn btn-sm btn-danger remove-member" data-index="${index}">
               <i class="bi bi-trash"></i> Delete
@@ -4839,6 +5051,44 @@ document.addEventListener("DOMContentLoaded", async () => {
       `;
       }).join("");
     }
+  };
+
+  const buildMemberDisplayName = (member, fallbackIndex = 0) => buildPersonFullName(member, fallbackIndex);
+
+  const openDeleteMemberModal = (memberIndex) => {
+    if (!canDeleteMembersInCurrentFlow()) return;
+    const members = getMembers();
+    const index = Number(memberIndex);
+    if (!Number.isInteger(index) || index < 0 || !members[index]) return;
+
+    currentMemberIndex = index;
+    const member = members[index];
+    const memberName = buildMemberDisplayName(member, index);
+
+    if (deleteMemberModalMessage) {
+      deleteMemberModalMessage.textContent = isEditMode
+        ? `Select the reason for removing ${memberName} from this household. This will be recorded for Admin/Secretary review.`
+        : `Are you sure you want to remove ${memberName} from this household?`;
+    }
+    if (deleteMemberReasonWrap) {
+      deleteMemberReasonWrap.classList.toggle("d-none", !isEditMode);
+    }
+    if (deleteMemberReasonSelect) {
+      deleteMemberReasonSelect.value = "";
+      deleteMemberReasonSelect.classList.remove("is-invalid");
+    }
+    if (deleteMemberOtherReasonWrap) {
+      deleteMemberOtherReasonWrap.classList.add("d-none");
+    }
+    if (deleteMemberReasonNotes) {
+      deleteMemberReasonNotes.value = "";
+      deleteMemberReasonNotes.classList.remove("is-invalid");
+    }
+    if (deleteMemberReasonError) {
+      deleteMemberReasonError.classList.add("d-none");
+    }
+
+    deleteMemberModal?.show();
   };
 
   if (membersContainer) {
@@ -4864,11 +5114,7 @@ document.addEventListener("DOMContentLoaded", async () => {
         return;
       }
 
-      const removedPhotoId = normalizePhotoId(member.profile_photo_id);
-      members.splice(index, 1);
-      setMembers(members);
-      renderMembers();
-      void removeLocalPhotoIfUnreferenced(removedPhotoId);
+      openDeleteMemberModal(index);
     });
   }
 
@@ -5161,6 +5407,444 @@ document.addEventListener("DOMContentLoaded", async () => {
     cancelEditBtn.addEventListener("click", handleCancelEdit);
   }
 
+  const openReplaceHeadModal = (preselectedMemberIndex = null) => {
+    if (!isEditMode || !userCanReplaceHead) return;
+    const currentHead = serializeHeadData();
+    const currentHeadName = [
+      currentHead.first_name,
+      currentHead.middle_name,
+      currentHead.last_name,
+      currentHead.extension_name || currentHead.suffix
+    ].filter(Boolean).join(" ").trim() || "Current Household Head";
+
+    if (replaceHeadCurrentName) {
+      replaceHeadCurrentName.textContent = currentHeadName;
+    }
+
+    const members = getMembers();
+    if (replaceHeadMemberSelect) {
+      replaceHeadMemberSelect.innerHTML = '<option value="" disabled selected>Select a family member...</option>';
+      members.forEach((m, idx) => {
+        const mName = [m.first_name, m.last_name].filter(Boolean).join(" ") || `Member ${idx + 1}`;
+        const meta = [m.relation_to_head, m.age ? `${m.age} yrs` : "", m.sex].filter(Boolean).join(", ");
+        const opt = document.createElement("option");
+        opt.value = String(idx);
+        opt.textContent = meta ? `${mName} (${meta})` : mName;
+        replaceHeadMemberSelect.appendChild(opt);
+      });
+
+      if (preselectedMemberIndex !== null && members[preselectedMemberIndex]) {
+        replaceHeadMemberSelect.value = String(preselectedMemberIndex);
+      }
+    }
+
+    const hasMembers = members.length > 0;
+    if (replaceHeadNoMembersAlert) {
+      replaceHeadNoMembersAlert.classList.toggle("d-none", hasMembers);
+    }
+    if (replaceHeadFormFields) {
+      replaceHeadFormFields.classList.toggle("d-none", !hasMembers);
+    }
+    if (confirmReplaceHeadBtn) {
+      confirmReplaceHeadBtn.disabled = !hasMembers;
+    }
+
+    if (replaceHeadReasonSelect) {
+      replaceHeadReasonSelect.value = "Deceased";
+    }
+    if (replaceHeadOtherReasonWrap) {
+      replaceHeadOtherReasonWrap.classList.add("d-none");
+    }
+    if (replaceHeadReasonNotes) {
+      replaceHeadReasonNotes.value = "";
+      replaceHeadReasonNotes.classList.remove("is-invalid");
+    }
+
+    replaceHeadModal?.show();
+  };
+
+  if (changeHeadBtn) {
+    changeHeadBtn.addEventListener("click", () => {
+      openReplaceHeadModal();
+    });
+  }
+
+  replaceHeadReasonSelect?.addEventListener("change", () => {
+    const isOther = replaceHeadReasonSelect.value === "Other";
+    if (replaceHeadOtherReasonWrap) {
+      replaceHeadOtherReasonWrap.classList.toggle("d-none", !isOther);
+      if (isOther) {
+        replaceHeadReasonNotes?.focus();
+      }
+    }
+  });
+
+  if (confirmReplaceHeadBtn) {
+    confirmReplaceHeadBtn.addEventListener("click", async () => {
+      const selectedIndexStr = replaceHeadMemberSelect ? replaceHeadMemberSelect.value : "";
+      if (selectedIndexStr === "") {
+        window.alert("Please select a family member to replace the Household Head.");
+        return;
+      }
+      const memberIdx = Number.parseInt(selectedIndexStr, 10);
+      const members = getMembers();
+      if (!Number.isInteger(memberIdx) || memberIdx < 0 || !members[memberIdx]) {
+        window.alert("Invalid member selected.");
+        return;
+      }
+
+      const reasonVal = replaceHeadReasonSelect ? replaceHeadReasonSelect.value : "Deceased";
+      const notesVal = replaceHeadReasonNotes ? replaceHeadReasonNotes.value.trim() : "";
+
+      if (reasonVal === "Other" && !notesVal) {
+        if (replaceHeadReasonNotes) {
+          replaceHeadReasonNotes.classList.add("is-invalid");
+          replaceHeadReasonNotes.focus();
+        }
+        return;
+      }
+      if (replaceHeadReasonNotes) {
+        replaceHeadReasonNotes.classList.remove("is-invalid");
+      }
+
+      const chosenMember = members[memberIdx];
+      const currentHead = serializeHeadData();
+
+      // 1. Move old head to removed_members
+      const oldHeadFullName = [
+        currentHead.first_name,
+        currentHead.middle_name,
+        currentHead.last_name,
+        currentHead.extension_name || currentHead.suffix
+      ].filter(Boolean).join(" ").replace(/\s+/g, " ").trim();
+
+      const removedList = getRemovedMembers();
+      removedList.push({
+        client_member_id: `rm_${Date.now()}_head`,
+        resident_code: currentHead.resident_code || "",
+        full_name: oldHeadFullName || "Previous Household Head",
+        first_name: currentHead.first_name || "",
+        middle_name: currentHead.middle_name || "",
+        last_name: currentHead.last_name || "",
+        suffix: currentHead.extension_name || currentHead.suffix || "",
+        relation_to_head: "Previous Head",
+        sex: currentHead.sex || "",
+        age: currentHead.age || "",
+        reason: reasonVal,
+        notes: notesVal,
+        removed_at: new Date().toISOString()
+      });
+      setRemovedMembers(removedList);
+
+      // 2. Remove chosen member from members list
+      members.splice(memberIdx, 1);
+      setMembers(members);
+
+      // 3. Populate censusForm with chosenMember's personal data
+      const headFieldsToTransfer = [
+        "first_name", "middle_name", "last_name", "extension_name",
+        "birthday", "age", "sex", "civil_status", "contact",
+        "citizenship", "religion", "blood_type", "height", "weight",
+        "occupation", "employment_status", "work_type", "monthly_income",
+        "education", "degree", "school_name", "school_type", "dropout",
+        "osy", "currently_studying", "4ps", "pwd", "senior", "solo_parent",
+        "ip", "voter", "precinct", "sss", "philhealth", "gsis", "tin",
+        "philid", "driver_license", "passport", "resident_code"
+      ];
+
+      headFieldsToTransfer.forEach((fieldName) => {
+        const val = chosenMember[fieldName];
+        if (fieldName === "contact") {
+          const contactInput = censusForm.elements.contact || document.getElementById("contactNumber");
+          if (contactInput && val !== undefined) {
+            contactInput.value = val;
+            contactInput.dispatchEvent(new Event("input", { bubbles: true }));
+          }
+          return;
+        }
+        const el = censusForm.elements[fieldName];
+        if (el) {
+          if (el.type === "radio") {
+            const radios = censusForm.elements[fieldName];
+            if (radios && radios.length) {
+              Array.from(radios).forEach((r) => { r.checked = (r.value === val); });
+            }
+          } else {
+            el.value = (val !== undefined && val !== null) ? val : "";
+          }
+        }
+      });
+
+      if (censusForm.elements.pregnant) {
+        const pregVal = chosenMember.pregnant || "No";
+        const pregRadios = censusForm.elements.pregnant;
+        if (pregRadios.length) {
+          Array.from(pregRadios).forEach((r) => { r.checked = (r.value === pregVal); });
+        }
+      }
+
+      if (censusForm.elements.relation_to_head) {
+        censusForm.elements.relation_to_head.value = "Head";
+      }
+
+      // Transfer profile photo
+      try {
+        await writePhotoDraftId(HEAD_PROFILE_PHOTO_ID_KEY, chosenMember.profile_photo_id || "");
+        await syncPhotoControllersFromDraft();
+      } catch {
+        // Ignore photo sync errors
+      }
+
+      // 4. Save head draft and update UI
+      saveHeadData();
+      renderMembers();
+      updateAgeField();
+      updatePregnantVisibility();
+      updateHeadEducationVisibility();
+
+      replaceHeadModal?.hide();
+
+      const newHeadName = [chosenMember.first_name, chosenMember.last_name].filter(Boolean).join(" ");
+      showSyncToast(
+        `${newHeadName} is now the new Household Head. Click "Update Household" to save the changes.`,
+        "success",
+        "Household Head Replaced"
+      );
+    });
+  }
+
+  // Handle click on promote-member button inside member list
+  document.addEventListener("click", (event) => {
+    const promoteBtn = event.target.closest(".promote-member");
+    if (promoteBtn) {
+      const idx = Number.parseInt(promoteBtn.dataset.index, 10);
+      if (Number.isInteger(idx)) {
+        openReplaceHeadModal(idx);
+      }
+    }
+  });
+
+  const openDissolveHouseholdModal = () => {
+    if (!isEditMode || !editHouseholdId || !userCanDissolve) return;
+    const currentHead = serializeHeadData();
+    const currentHeadName = [
+      currentHead.first_name,
+      currentHead.middle_name,
+      currentHead.last_name,
+      currentHead.extension_name || currentHead.suffix
+    ].filter(Boolean).join(" ").trim() || "Current Household Head";
+
+    if (dissolveHouseholdIdLabel) {
+      dissolveHouseholdIdLabel.textContent = editHouseholdId;
+    }
+    if (dissolveHouseholdHeadLabel) {
+      dissolveHouseholdHeadLabel.textContent = currentHeadName;
+    }
+    if (dissolveReasonSelect) {
+      dissolveReasonSelect.value = "Head Deceased (No Remaining Members)";
+    }
+    if (dissolveOtherReasonWrap) {
+      dissolveOtherReasonWrap.classList.add("d-none");
+    }
+    if (dissolveReasonNotes) {
+      dissolveReasonNotes.value = "";
+      dissolveReasonNotes.classList.remove("is-invalid");
+    }
+    if (dissolveErrorAlert) {
+      dissolveErrorAlert.classList.add("d-none");
+      dissolveErrorAlert.textContent = "";
+    }
+    if (confirmDissolveHouseholdBtn) {
+      confirmDissolveHouseholdBtn.disabled = false;
+      confirmDissolveHouseholdBtn.innerHTML = '<i class="bi bi-trash"></i> Confirm Dissolve';
+    }
+
+    dissolveHouseholdModal?.show();
+  };
+
+  if (dissolveHouseholdBtn) {
+    dissolveHouseholdBtn.addEventListener("click", () => {
+      openDissolveHouseholdModal();
+    });
+  }
+
+  if (replaceHeadToDissolveBtn) {
+    replaceHeadToDissolveBtn.addEventListener("click", () => {
+      replaceHeadModal?.hide();
+      window.setTimeout(() => {
+        openDissolveHouseholdModal();
+      }, 250);
+    });
+  }
+
+  dissolveReasonSelect?.addEventListener("change", () => {
+    const isOther = String(dissolveReasonSelect.value || "").startsWith("Other");
+    if (dissolveOtherReasonWrap) {
+      dissolveOtherReasonWrap.classList.toggle("d-none", !isOther);
+      if (isOther) {
+        dissolveReasonNotes?.focus();
+      }
+    }
+  });
+
+  if (confirmDissolveHouseholdBtn) {
+    confirmDissolveHouseholdBtn.addEventListener("click", async () => {
+      if (!isEditMode || !editHouseholdId || !userCanDissolve) return;
+
+      if (!isAppOnline()) {
+        if (dissolveErrorAlert) {
+          dissolveErrorAlert.textContent = "Dissolving a household requires an internet connection. Please check your network and try again.";
+          dissolveErrorAlert.classList.remove("d-none");
+        }
+        return;
+      }
+
+      const reasonVal = dissolveReasonSelect ? dissolveReasonSelect.value.trim() : "";
+      const notesVal = dissolveReasonNotes ? dissolveReasonNotes.value.trim() : "";
+
+      if (reasonVal.startsWith("Other") && !notesVal) {
+        if (dissolveReasonNotes) {
+          dissolveReasonNotes.classList.add("is-invalid");
+          dissolveReasonNotes.focus();
+        }
+        if (dissolveErrorAlert) {
+          dissolveErrorAlert.textContent = "Please specify the reason for dissolving this household.";
+          dissolveErrorAlert.classList.remove("d-none");
+        }
+        return;
+      }
+
+      if (dissolveReasonNotes) {
+        dissolveReasonNotes.classList.remove("is-invalid");
+      }
+      if (dissolveErrorAlert) {
+        dissolveErrorAlert.classList.add("d-none");
+      }
+
+      confirmDissolveHouseholdBtn.disabled = true;
+      confirmDissolveHouseholdBtn.innerHTML = '<span class="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span> Dissolving...';
+
+      try {
+        const headers = {
+          "Content-Type": "application/json"
+        };
+        if (csrfToken) {
+          headers["X-CSRF-Token"] = csrfToken;
+        }
+
+        const response = await fetch(SYNC_ENDPOINT, {
+          method: "POST",
+          credentials: "same-origin",
+          headers,
+          body: JSON.stringify({
+            action: "delete_household",
+            household_id: editHouseholdId,
+            reason: reasonVal,
+            notes: notesVal
+          })
+        });
+
+        let payload = {};
+        try {
+          payload = await response.json();
+        } catch {
+          payload = {};
+        }
+
+        if (!response.ok || payload.success !== true) {
+          const errorMsg = payload?.error || ("Failed to dissolve household (HTTP " + response.status + ")");
+          throw new Error(errorMsg);
+        }
+
+        // Clean up client-side records and draft state
+        removeRegistrationRecord(editHouseholdId);
+        removeSyncRecord(editHouseholdId);
+        try {
+          window.sessionStorage.removeItem(LOAD_EDIT_CONTEXT_KEY);
+        } catch {}
+        await clearRegistrationDraftState();
+
+        dissolveHouseholdModal?.hide();
+
+        showSyncToast(
+          "Household " + editHouseholdId + " has been dissolved and removed from the active registry.",
+          "success",
+          "Household Dissolved"
+        );
+
+        const returnUrl = (currentRole && currentRole !== "staff" && editReturnSource === "household-view")
+          ? "households.php"
+          : ("registration.php?year=" + (targetRecordYear || new Date().getFullYear()));
+
+        window.setTimeout(() => {
+          window.location.assign(returnUrl);
+        }, 900);
+      } catch (err) {
+        if (dissolveErrorAlert) {
+          dissolveErrorAlert.textContent = err.message || "An error occurred while dissolving the household.";
+          dissolveErrorAlert.classList.remove("d-none");
+        }
+        confirmDissolveHouseholdBtn.disabled = false;
+        confirmDissolveHouseholdBtn.innerHTML = '<i class="bi bi-trash"></i> Confirm Dissolve';
+      }
+    });
+  }
+
+  if (actionMoreBtn) {
+    actionMoreBtn.addEventListener("click", () => {
+      if (sheetReplaceHeadBtn) {
+        sheetReplaceHeadBtn.classList.toggle("d-none", !isEditMode || !userCanReplaceHead);
+      }
+      if (sheetDissolveBtn) {
+        sheetDissolveBtn.classList.toggle("d-none", !isEditMode || !userCanDissolve);
+      }
+      if (sheetDissolveDivider) {
+        sheetDissolveDivider.classList.toggle("d-none", !isEditMode || !userCanDissolve);
+      }
+      moreActionsModal?.show();
+    });
+  }
+
+  if (sheetReplaceHeadBtn) {
+    sheetReplaceHeadBtn.addEventListener("click", () => {
+      moreActionsModal?.hide();
+      window.setTimeout(() => {
+        openReplaceHeadModal();
+      }, 250);
+    });
+  }
+
+  if (sheetPreviewBtn) {
+    sheetPreviewBtn.addEventListener("click", () => {
+      moreActionsModal?.hide();
+      previewBtn?.click();
+    });
+  }
+
+  if (sheetDissolveBtn) {
+    sheetDissolveBtn.addEventListener("click", () => {
+      moreActionsModal?.hide();
+      window.setTimeout(() => {
+        openDissolveHouseholdModal();
+      }, 250);
+    });
+  }
+
+  if (backToHouseholdsBtn) {
+    backToHouseholdsBtn.addEventListener("click", async (event) => {
+      event.preventDefault();
+      if (!requireRegistrationPhotosIdle()) {
+        return;
+      }
+      backToHouseholdsBtn.classList.add("disabled");
+      try {
+        await clearRegistrationDraftState();
+        window.sessionStorage.removeItem(LOAD_EDIT_CONTEXT_KEY);
+      } catch {}
+      window.location.assign(backToHouseholdsBtn.href);
+    });
+  }
+
   if (loadExistingBtn) {
     loadExistingBtn.addEventListener("click", async () => {
       if (!requireRegistrationPhotosIdle()) {
@@ -5303,11 +5987,40 @@ document.addEventListener("DOMContentLoaded", async () => {
     });
   }
 
+  if (deleteMemberReasonSelect) {
+    deleteMemberReasonSelect.addEventListener("change", () => {
+      const selectedValue = String(deleteMemberReasonSelect.value || "").trim();
+      deleteMemberReasonSelect.classList.remove("is-invalid");
+      if (deleteMemberOtherReasonWrap) {
+        const isOther = selectedValue === "Other";
+        deleteMemberOtherReasonWrap.classList.toggle("d-none", !isOther);
+        if (isOther) {
+          deleteMemberReasonNotes?.focus();
+        } else if (deleteMemberReasonNotes) {
+          deleteMemberReasonNotes.value = "";
+          deleteMemberReasonNotes.classList.remove("is-invalid");
+        }
+      }
+      if (deleteMemberReasonError && selectedValue) {
+        deleteMemberReasonError.classList.add("d-none");
+      }
+    });
+  }
+
+  if (deleteMemberReasonNotes) {
+    deleteMemberReasonNotes.addEventListener("input", () => {
+      if (String(deleteMemberReasonNotes.value || "").trim()) {
+        deleteMemberReasonNotes.classList.remove("is-invalid");
+        deleteMemberReasonError?.classList.add("d-none");
+      }
+    });
+  }
+
   if (deleteMemberBtn) {
     deleteMemberBtn.addEventListener("click", () => {
       if (!canDeleteMembersInCurrentFlow()) return;
       if (currentMemberIndex === null) return;
-      deleteMemberModal?.show();
+      openDeleteMemberModal(currentMemberIndex);
     });
   }
 
@@ -5316,8 +6029,58 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!canDeleteMembersInCurrentFlow()) return;
       if (currentMemberIndex === null) return;
       const members = getMembers();
-      if (!members[currentMemberIndex]) return;
-      const removedPhotoId = normalizePhotoId(members[currentMemberIndex].profile_photo_id);
+      const targetMember = members[currentMemberIndex];
+      if (!targetMember) return;
+
+      if (isEditMode) {
+        const selectedReason = String(deleteMemberReasonSelect?.value || "").trim();
+        const reasonNotes = String(deleteMemberReasonNotes?.value || "").trim();
+        if (!selectedReason) {
+          deleteMemberReasonSelect?.classList.add("is-invalid");
+          if (deleteMemberReasonError) {
+            deleteMemberReasonError.textContent = "Please select a reason for removing this member.";
+            deleteMemberReasonError.classList.remove("d-none");
+          }
+          deleteMemberReasonSelect?.focus();
+          return;
+        }
+        if (selectedReason === "Other" && !reasonNotes) {
+          deleteMemberReasonNotes?.classList.add("is-invalid");
+          if (deleteMemberReasonError) {
+            deleteMemberReasonError.textContent = "Please specify the reason for removing this member.";
+            deleteMemberReasonError.classList.remove("d-none");
+          }
+          deleteMemberReasonNotes?.focus();
+          return;
+        }
+        deleteMemberReasonSelect?.classList.remove("is-invalid");
+        deleteMemberReasonNotes?.classList.remove("is-invalid");
+        if (deleteMemberReasonError) {
+          deleteMemberReasonError.classList.add("d-none");
+        }
+
+        const resolvedReason = selectedReason === "Other" ? `Other: ${reasonNotes}` : selectedReason;
+        const memberFullName = buildMemberDisplayName(targetMember, currentMemberIndex);
+        const removedEntries = getRemovedMembers();
+        removedEntries.unshift({
+          removal_id: createClientRecordId(),
+          resident_code: String(targetMember.resident_code || targetMember.resident_id || "").trim(),
+          client_member_id: String(targetMember.client_member_id || "").trim(),
+          full_name: memberFullName,
+          relation_to_head: String(targetMember.relation_to_head || "").trim(),
+          sex: String(targetMember.sex || "").trim(),
+          age: String(targetMember.age || "").trim(),
+          reason: resolvedReason,
+          notes: "",
+          removed_at: new Date().toISOString(),
+          removed_by_username: currentSessionUsername || "",
+          removed_by_name: currentSessionFullName || currentSessionUsername || "Registration Staff",
+          removed_by_role: currentRole || "staff"
+        });
+        setRemovedMembers(removedEntries);
+      }
+
+      const removedPhotoId = normalizePhotoId(targetMember.profile_photo_id);
       members.splice(currentMemberIndex, 1);
       setMembers(members);
       renderMembers();
@@ -5537,6 +6300,20 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (!ensureMemberRequirementForSave(getMembers().length, { closeSaveModal: true })) {
         return;
       }
+      const duplicateMemberInDraft = findDuplicateMemberInRecord({ head: serializeHeadData(), members: getMembers() });
+      if (duplicateMemberInDraft) {
+        saveModal?.hide();
+        const duplicateMsg = duplicateMemberInDraft.type === "head"
+          ? `Ang miyembrong si "${duplicateMemberInDraft.name}" ay kapareho ng pangalan ng Household Head. Hindi maaaring maging miyembro ang pinuno ng sambahayan o magkaroon ng kaparehong buong pangalan.`
+          : `May magkaparehong miyembro ("${duplicateMemberInDraft.name}") na nakatala sa sambahayan. Hindi pinahihintulutan ang higit sa isang miyembro na magkapareho ang buong pangalan.`;
+        showDuplicateHouseholdModal({
+          head_name: duplicateMemberInDraft.name,
+          source: "member_duplicate",
+          custom_message: duplicateMsg,
+          custom_title: duplicateMemberInDraft.type === "head" ? "Kapareho ng Household Head" : "Duplicate Member Detected"
+        });
+        return;
+      }
       if (saveConfirm.disabled) {
         return;
       }
@@ -5581,4 +6358,22 @@ document.addEventListener("DOMContentLoaded", async () => {
   } catch {
     // Ignore storage parse errors.
   }
+
+  let touchScrollStartY = 0;
+  window.addEventListener("touchstart", (e) => {
+    if (e.touches && e.touches[0]) {
+      touchScrollStartY = e.touches[0].clientY;
+    }
+  }, { passive: true });
+
+  window.addEventListener("touchmove", (e) => {
+    if (e.touches && e.touches[0]) {
+      const deltaY = Math.abs(e.touches[0].clientY - touchScrollStartY);
+      if (deltaY > 12) {
+        if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.hasAttribute("list")) {
+          document.activeElement.blur();
+        }
+      }
+    }
+  }, { passive: true });
 });

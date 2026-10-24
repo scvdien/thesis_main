@@ -1,5 +1,5 @@
 const CACHE_PREFIX = "registration-module";
-const CACHE_VERSION = "2026-09-28-v71";
+const CACHE_VERSION = "2026-10-24-v103";
 const STATIC_CACHE_NAME = `${CACHE_PREFIX}-static-${CACHE_VERSION}`;
 const PAGE_CACHE_NAME = `${CACHE_PREFIX}-pages-${CACHE_VERSION}`;
 const RUNTIME_CACHE_NAME = `${CACHE_PREFIX}-runtime-${CACHE_VERSION}`;
@@ -38,6 +38,7 @@ const PRECACHE_URLS = [
   "assets/js/registration-scripts.js",
   "assets/js/password-toggle.js",
   "assets/js/member-scripts.js",
+  "assets/js/picker-bottom-sheet.js",
   "assets/js/households-scripts.js",
   "assets/js/household-view.js",
   "assets/js/responsive-table-scripts.js",

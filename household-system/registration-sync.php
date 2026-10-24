@@ -369,6 +369,124 @@ function reg_normalize_members(mixed $value): array
 }
 
 /**
+ * @param array<string, mixed> $authUser
+ * @return array<int, array<string, mixed>>
+ */
+function reg_normalize_removed_members(mixed $value, array $authUser = []): array
+{
+    if (!is_array($value)) {
+        return [];
+    }
+
+    $fallbackUsername = reg_text($authUser['username'] ?? '', 80);
+    $fallbackName = reg_text($authUser['full_name'] ?? $fallbackUsername, 120);
+    $fallbackRole = reg_text(auth_user_role($authUser), 40);
+    $rows = [];
+    $seenKeys = [];
+
+    foreach ($value as $item) {
+        if (!is_array($item)) {
+            continue;
+        }
+
+        $fullName = reg_text(reg_title_case_text($item['full_name'] ?? ($item['name'] ?? '')), 180);
+        $reason = reg_text($item['reason'] ?? '', 120);
+        if ($fullName === '' && $reason === '') {
+            continue;
+        }
+        if ($fullName === '') {
+            $fullName = 'Household Member';
+        }
+        if ($reason === '') {
+            $reason = 'Removed during household update';
+        }
+
+        $removalId = reg_text($item['removal_id'] ?? '', 64);
+        $removedAt = reg_text($item['removed_at'] ?? '', 40);
+        if ($removedAt === '') {
+            $removedAt = gmdate('c');
+        }
+        $dedupeKey = $removalId !== ''
+            ? 'id:' . strtolower($removalId)
+            : 'sig:' . strtolower($fullName . '|' . $reason . '|' . $removedAt);
+        if (isset($seenKeys[$dedupeKey])) {
+            continue;
+        }
+        $seenKeys[$dedupeKey] = true;
+
+        $rows[] = [
+            'removal_id' => $removalId !== '' ? $removalId : substr(hash('sha256', $dedupeKey), 0, 24),
+            'resident_code' => reg_text($item['resident_code'] ?? ($item['resident_id'] ?? ''), 64),
+            'client_member_id' => reg_optional_client_member_id($item['client_member_id'] ?? ''),
+            'full_name' => $fullName,
+            'relation_to_head' => reg_text(reg_title_case_text($item['relation_to_head'] ?? ($item['relation'] ?? '')), 80),
+            'sex' => reg_text(reg_title_case_text($item['sex'] ?? ''), 20),
+            'age' => reg_text($item['age'] ?? '', 20),
+            'reason' => $reason,
+            'notes' => reg_text($item['notes'] ?? '', 200),
+            'removed_at' => $removedAt,
+            'removed_by_username' => reg_text($item['removed_by_username'] ?? $fallbackUsername, 80),
+            'removed_by_name' => reg_text($item['removed_by_name'] ?? $fallbackName, 120),
+            'removed_by_role' => reg_text($item['removed_by_role'] ?? $fallbackRole, 40),
+        ];
+
+        if (count($rows) >= 100) {
+            break;
+        }
+    }
+
+    return array_values($rows);
+}
+
+/**
+ * @param array<int, array<string, mixed>> $existingRemoved
+ * @param array<int, array<string, mixed>> $incomingRemoved
+ * @return array{all: array<int, array<string, mixed>>, new: array<int, array<string, mixed>>}
+ */
+function reg_merge_removed_members(array $existingRemoved, array $incomingRemoved): array
+{
+    $existingKeys = [];
+    foreach ($existingRemoved as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $id = strtolower(reg_text($entry['removal_id'] ?? '', 64));
+        $sig = strtolower(
+            reg_text($entry['full_name'] ?? '', 180) . '|' .
+            reg_text($entry['reason'] ?? '', 120) . '|' .
+            reg_text($entry['removed_at'] ?? '', 40)
+        );
+        if ($id !== '') {
+            $existingKeys['id:' . $id] = true;
+        }
+        $existingKeys['sig:' . $sig] = true;
+    }
+
+    $newlyAdded = [];
+    foreach ($incomingRemoved as $entry) {
+        if (!is_array($entry)) {
+            continue;
+        }
+        $id = strtolower(reg_text($entry['removal_id'] ?? '', 64));
+        $sig = strtolower(
+            reg_text($entry['full_name'] ?? '', 180) . '|' .
+            reg_text($entry['reason'] ?? '', 120) . '|' .
+            reg_text($entry['removed_at'] ?? '', 40)
+        );
+        $isKnown = ($id !== '' && isset($existingKeys['id:' . $id])) || isset($existingKeys['sig:' . $sig]);
+        if (!$isKnown) {
+            $newlyAdded[] = $entry;
+        }
+    }
+
+    $mergedAll = reg_normalize_removed_members(array_merge($incomingRemoved, $existingRemoved));
+    return [
+        'all' => $mergedAll,
+        'new' => array_values($newlyAdded),
+    ];
+}
+
+/**
  * @return array<string, mixed>
  */
 function reg_read_json_body(): array
@@ -1488,6 +1606,7 @@ function reg_household_sync_fingerprint(array $record): string
         'household_photo_id' => reg_photo_normalize_id($record['household_photo_id'] ?? ''),
         'head' => is_array($record['head'] ?? null) ? $record['head'] : [],
         'members' => is_array($record['members'] ?? null) ? $record['members'] : [],
+        'removed_members' => reg_normalize_removed_members($record['removed_members'] ?? []),
         'head_name' => reg_text($record['head_name'] ?? '', 180),
         'zone' => reg_normalize_zone_text($record['zone'] ?? ''),
         'member_count' => (int) ($record['member_count'] ?? 0),
@@ -1578,6 +1697,8 @@ function reg_upsert_household(PDO $pdo, array $record, array $authUser): array
         $member['zone'] = $memberZone;
         $members[$index] = $member;
     }
+    $incomingRemovedMembers = reg_normalize_removed_members($record['removed_members'] ?? [], $authUser);
+    $newlyRemovedMembers = $incomingRemovedMembers;
     $source = reg_text($record['source'] ?? 'registration-module', 80);
     $photoSchemaAware = (int) ($record['photo_schema_version'] ?? 0) >= 1;
     $householdPhotoId = reg_photo_normalize_id($record['household_photo_id'] ?? '');
@@ -1598,6 +1719,7 @@ function reg_upsert_household(PDO $pdo, array $record, array $authUser): array
         'household_photo_id' => $householdPhotoId,
         'head' => $head,
         'members' => $members,
+        'removed_members' => $incomingRemovedMembers,
         'head_name' => $headName,
         'zone' => $zone,
         'member_count' => $memberCount,
@@ -1703,6 +1825,14 @@ function reg_upsert_household(PDO $pdo, array $record, array $authUser): array
                 $clientRecordId = $currentClientRecordId;
                 $recordForStore['client_record_id'] = $clientRecordId;
             }
+        }
+
+        if ($householdDbId > 0 && is_array($existing)) {
+            $existingRecordForRemoved = reg_json_decode_assoc((string) ($existing['record_data_json'] ?? ''));
+            $existingRemovedMembers = reg_normalize_removed_members($existingRecordForRemoved['removed_members'] ?? []);
+            $mergedRemoved = reg_merge_removed_members($existingRemovedMembers, $incomingRemovedMembers);
+            $recordForStore['removed_members'] = $mergedRemoved['all'];
+            $newlyRemovedMembers = $mergedRemoved['new'];
         }
 
         // Preserve photo references when an older cached client edits a record
@@ -1992,6 +2122,7 @@ function reg_upsert_household(PDO $pdo, array $record, array $authUser): array
             'row_version' => $serverRowVersion,
             'total_records' => reg_total_households($pdo),
             'record' => $recordForStore,
+            'newly_removed_members' => $newlyRemovedMembers,
         ];
     } catch (Throwable $exception) {
         if ($startedTransaction && $pdo->inTransaction()) {
@@ -2580,31 +2711,50 @@ function reg_build_household_payload(PDO $pdo, array $row): array
     $record['source'] = (string) ($row['source'] ?? ($record['source'] ?? 'registration-module'));
     $record['row_version'] = $rowVersion;
     $record['base_version'] = $rowVersion;
+    $record['removed_members'] = reg_normalize_removed_members($record['removed_members'] ?? []);
     $record['head'] = reg_strip_health_fields(reg_json_decode_assoc((string) ($row['head_data_json'] ?? '')));
     $record['members'] = array_map(
         static fn (array $member): array => reg_strip_health_fields($member),
         reg_normalize_members(reg_json_decode_assoc((string) ($row['members_data_json'] ?? '')))
     );
-    if ((!is_array($record['members']) || count($record['members']) === 0) && $householdId > 0) {
+    $memberResidentCodesByOrder = [];
+    if ($householdId > 0) {
         $membersStmt = $pdo->prepare(
-            'SELECT `member_data_json`
+            'SELECT `member_order`, `resident_code`, `member_data_json`
              FROM `registration_members`
              WHERE `household_id` = :household_id
              ORDER BY `member_order` ASC'
         );
         $membersStmt->execute(['household_id' => $householdId]);
         $memberRows = $membersStmt->fetchAll(PDO::FETCH_ASSOC) ?: [];
-        $members = [];
-        foreach ($memberRows as $memberRow) {
+        foreach ($memberRows as $memberOrderIndex => $memberRow) {
             if (!is_array($memberRow)) {
                 continue;
             }
-            $member = reg_strip_health_fields(reg_json_decode_assoc((string) ($memberRow['member_data_json'] ?? '')));
-            if ($member) {
-                $members[] = $member;
+            $orderNum = (int) ($memberRow['member_order'] ?? ($memberOrderIndex + 1));
+            $resCode = reg_text($memberRow['resident_code'] ?? '', 64);
+            if ($orderNum > 0 && $resCode !== '') {
+                $memberResidentCodesByOrder[$orderNum] = $resCode;
             }
         }
-        $record['members'] = $members;
+        if (!is_array($record['members']) || count($record['members']) === 0) {
+            $members = [];
+            foreach ($memberRows as $memberRow) {
+                if (!is_array($memberRow)) {
+                    continue;
+                }
+                $member = reg_strip_health_fields(reg_json_decode_assoc((string) ($memberRow['member_data_json'] ?? '')));
+                if ($member) {
+                    $resCode = reg_text($memberRow['resident_code'] ?? '', 64);
+                    if ($resCode !== '') {
+                        $member['resident_code'] = $resCode;
+                        $member['resident_id'] = $resCode;
+                    }
+                    $members[] = $member;
+                }
+            }
+            $record['members'] = $members;
+        }
     }
 
     $recordHead = is_array($record['head'] ?? null) ? $record['head'] : [];
@@ -2617,6 +2767,11 @@ function reg_build_household_payload(PDO $pdo, array $row): array
             continue;
         }
         $recordMembers[$memberIndex]['zone'] = reg_normalize_zone_text($memberRow['zone'] ?? $record['zone']);
+        $orderNum = $memberIndex + 1;
+        if (isset($memberResidentCodesByOrder[$orderNum])) {
+            $recordMembers[$memberIndex]['resident_code'] = $memberResidentCodesByOrder[$orderNum];
+            $recordMembers[$memberIndex]['resident_id'] = $memberResidentCodesByOrder[$orderNum];
+        }
     }
     $record['members'] = $recordMembers;
 
@@ -2974,26 +3129,54 @@ function reg_delete_household(PDO $pdo, string $householdCode): bool
     }
 }
 
-function reg_delete_member(PDO $pdo, string $residentCode): bool
-{
-    $stmt = $pdo->prepare(
-        'SELECT `id`, `household_id`, `household_code`, `member_order`, `member_data_json`
-         FROM `registration_members`
-         WHERE `resident_code` = :resident_code
-         LIMIT 1'
-    );
-    $stmt->execute(['resident_code' => $residentCode]);
-    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+/**
+ * @param array<string, mixed> $authUser
+ * @return array<string, mixed>|null
+ */
+function reg_delete_member(
+    PDO $pdo,
+    string $residentCode,
+    string $householdCodeHint = '',
+    int $memberOrderHint = 0,
+    string $reason = '',
+    string $notes = '',
+    array $authUser = []
+): ?array {
+    $row = null;
+    if ($residentCode !== '') {
+        $stmt = $pdo->prepare(
+            'SELECT `id`, `resident_code`, `household_id`, `household_code`, `member_order`, `full_name`, `relation_to_head`, `sex`, `age`, `member_data_json`
+             FROM `registration_members`
+             WHERE `resident_code` = :resident_code
+             LIMIT 1'
+        );
+        $stmt->execute(['resident_code' => $residentCode]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    }
+    if (!is_array($row) && $householdCodeHint !== '' && $memberOrderHint > 0) {
+        $stmt = $pdo->prepare(
+            'SELECT `id`, `resident_code`, `household_id`, `household_code`, `member_order`, `full_name`, `relation_to_head`, `sex`, `age`, `member_data_json`
+             FROM `registration_members`
+             WHERE `household_code` = :household_code AND `member_order` = :member_order
+             LIMIT 1'
+        );
+        $stmt->execute([
+            'household_code' => $householdCodeHint,
+            'member_order' => $memberOrderHint,
+        ]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    }
     if (!is_array($row)) {
-        return false;
+        return null;
     }
 
     $memberId = (int) ($row['id'] ?? 0);
     $householdDbId = (int) ($row['household_id'] ?? 0);
     $householdCode = reg_text($row['household_code'] ?? '', 64);
+    $resolvedResidentCode = reg_text($row['resident_code'] ?? $residentCode, 64);
     $memberOrder = max(0, (int) ($row['member_order'] ?? 0));
     if ($memberId <= 0 || $householdDbId <= 0) {
-        return false;
+        return null;
     }
 
     $obsoletePhotoStorageKeys = [];
@@ -3050,15 +3233,49 @@ function reg_delete_member(PDO $pdo, string $residentCode): bool
             array_splice($storedMembers, $removedIndex, 1);
         }
 
+        $memberFullName = reg_text($row['full_name'] ?? '', 180);
+        if ($memberFullName === '') {
+            $memberFullName = trim(
+                reg_text($targetMember['first_name'] ?? '', 80) . ' ' .
+                reg_text($targetMember['middle_name'] ?? '', 80) . ' ' .
+                reg_text($targetMember['last_name'] ?? '', 80) . ' ' .
+                reg_text($targetMember['extension_name'] ?? '', 40)
+            );
+        }
+        if ($memberFullName === '') {
+            $memberFullName = 'Member';
+        }
+        $memberRelation = reg_text($row['relation_to_head'] ?? ($targetMember['relation_to_head'] ?? 'Member'), 80);
+        $memberSex = reg_text($row['sex'] ?? ($targetMember['sex'] ?? ''), 20);
+        $memberAge = reg_text($row['age'] ?? ($targetMember['age'] ?? ''), 20);
+
         $recordData = reg_json_decode_assoc((string) ($householdRow['record_data_json'] ?? ''));
+        $existingRemoved = reg_normalize_removed_members($recordData['removed_members'] ?? []);
+        $newRemovedEntries = reg_normalize_removed_members([[
+            'removal_id' => sprintf('rm_%s_%s', gmdate('YmdHis'), substr(md5($resolvedResidentCode . '|' . $memberFullName), 0, 8)),
+            'resident_code' => $resolvedResidentCode,
+            'client_member_id' => $targetClientId,
+            'full_name' => $memberFullName,
+            'relation_to_head' => $memberRelation,
+            'sex' => $memberSex,
+            'age' => $memberAge,
+            'reason' => $reason !== '' ? $reason : 'Unspecified',
+            'notes' => $notes,
+            'removed_at' => gmdate('c'),
+        ]], $authUser);
+        $mergedRemoved = reg_merge_removed_members($existingRemoved, $newRemovedEntries);
+
         $recordData['members'] = array_values($storedMembers);
+        $recordData['removed_members'] = $mergedRemoved['all'];
         $recordData['member_count'] = count($storedMembers) + 1;
         $recordData['updated_at'] = gmdate('c');
 
         $pdo->prepare('DELETE FROM `registration_members` WHERE `id` = :id LIMIT 1')
             ->execute(['id' => $memberId]);
-        $pdo->prepare('DELETE FROM `registration_residents` WHERE `resident_code` = :resident_code AND `source_type` = "member" LIMIT 1')
-            ->execute(['resident_code' => $residentCode]);
+        if ($resolvedResidentCode !== '') {
+            $pdo->prepare('DELETE FROM `registration_residents` WHERE `resident_code` = :resident_code AND `source_type` = "member" LIMIT 1')
+                ->execute(['resident_code' => $resolvedResidentCode]);
+        }
 
         $remainingMembersStmt = $pdo->prepare(
             'SELECT `id`, `resident_code`
@@ -3132,7 +3349,16 @@ function reg_delete_member(PDO $pdo, string $residentCode): bool
 
         $pdo->commit();
         reg_photo_delete_storage_keys($obsoletePhotoStorageKeys);
-        return true;
+        return [
+            'resident_id' => $resolvedResidentCode,
+            'household_id' => $householdCode,
+            'full_name' => $memberFullName,
+            'relation_to_head' => $memberRelation,
+            'reason' => $newRemovedEntries[0]['reason'] ?? $reason,
+            'notes' => $newRemovedEntries[0]['notes'] ?? $notes,
+            'removed_entry' => $newRemovedEntries[0] ?? null,
+            'removed_members' => $mergedRemoved['all'],
+        ];
     } catch (Throwable $exception) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -3248,6 +3474,20 @@ try {
             }
         }
         $wasExisting = $requestMode === 'update' && reg_household_exists($pdo, $householdCode);
+        $callerRole = auth_user_role($authUser);
+        if ($callerRole === 'staff') {
+            $incomingRemoved = $record['removed_members'] ?? [];
+            if (is_array($incomingRemoved)) {
+                foreach ($incomingRemoved as $item) {
+                    if (is_array($item) && (($item['relation_to_head'] ?? '') === 'Previous Head' || ($item['relation'] ?? '') === 'Previous Head')) {
+                        $canReplace = auth_get_setting($pdo, 'staff_can_replace_head', '1') === '1';
+                        if (!$canReplace) {
+                            reg_error(403, 'Permission denied. The Barangay Secretary has disabled household head replacement for field staff.');
+                        }
+                    }
+                }
+            }
+        }
         $memberRows = reg_normalize_members($record['members'] ?? []);
         try {
             $result = reg_upsert_household($pdo, $record, $authUser);
@@ -3256,6 +3496,10 @@ try {
         }
         $syncedHouseholdCode = reg_text($result['household_id'] ?? $householdCode, 64);
         $wasIdempotent = ($result['idempotent'] ?? false) === true;
+        $newlyRemovedMembers = is_array($result['newly_removed_members'] ?? null)
+            ? $result['newly_removed_members']
+            : [];
+        unset($result['newly_removed_members']);
         reg_audit_log(
             $authUser,
             $wasIdempotent
@@ -3272,6 +3516,41 @@ try {
                 'source' => reg_text($record['source'] ?? '', 80),
             ]
         );
+        if (!$wasIdempotent && count($newlyRemovedMembers) > 0) {
+            foreach ($newlyRemovedMembers as $removedItem) {
+                if (!is_array($removedItem)) {
+                    continue;
+                }
+                $removedName = reg_text($removedItem['full_name'] ?? 'Member', 180);
+                $removedRelation = reg_text($removedItem['relation_to_head'] ?? 'Member', 80);
+                $removedReason = reg_text($removedItem['reason'] ?? 'Unspecified', 120);
+                $removedNotes = reg_text($removedItem['notes'] ?? '', 240);
+                $auditDetails = sprintf(
+                    'Removed member %s (%s) from %s — Reason: %s%s',
+                    $removedName !== '' ? $removedName : 'Member',
+                    $removedRelation !== '' ? $removedRelation : 'Member',
+                    $syncedHouseholdCode,
+                    $removedReason !== '' ? $removedReason : 'Unspecified',
+                    $removedNotes !== '' ? " ({$removedNotes})" : ''
+                );
+                reg_audit_log(
+                    $authUser,
+                    'registration_member_deleted',
+                    'deleted',
+                    $auditDetails,
+                    'household',
+                    $syncedHouseholdCode,
+                    [
+                        'member_name' => $removedName,
+                        'relation_to_head' => $removedRelation,
+                        'resident_id' => reg_text($removedItem['resident_code'] ?? '', 64),
+                        'reason' => $removedReason,
+                        'notes' => $removedNotes,
+                        'removed_at' => reg_text($removedItem['removed_at'] ?? '', 40),
+                    ]
+                );
+            }
+        }
         reg_respond(200, ['success' => true] + $result);
     }
 
@@ -3336,6 +3615,13 @@ try {
     }
 
     if ($action === 'delete_household') {
+        $callerRole = auth_user_role($authUser);
+        if ($callerRole === 'staff') {
+            $canDissolve = auth_get_setting($pdo, 'staff_can_dissolve_household', '1') === '1';
+            if (!$canDissolve) {
+                reg_error(403, 'Permission denied. The Barangay Secretary has disabled household dissolution for field staff.');
+            }
+        }
         $householdCode = reg_text($payload['household_id'] ?? '', 64);
         if ($householdCode === '') {
             reg_error(422, 'household_id is required.');
@@ -3343,13 +3629,19 @@ try {
         if (!reg_delete_household($pdo, $householdCode)) {
             reg_error(404, 'Household record not found.');
         }
+        $reason = reg_text($payload['reason'] ?? '', 120);
+        $notes = reg_text($payload['notes'] ?? '', 160);
+        $auditDetails = $reason !== ''
+            ? "Dissolved household record. Reason: {$reason}" . ($notes !== '' ? " ({$notes})" : '')
+            : 'Deleted household record.';
         reg_audit_log(
             $authUser,
             'registration_household_deleted',
             'deleted',
-            'Deleted household record.',
+            $auditDetails,
             'household',
-            $householdCode
+            $householdCode,
+            ['reason' => $reason, 'notes' => $notes]
         );
         reg_respond(200, [
             'success' => true,
@@ -3360,21 +3652,53 @@ try {
 
     if ($action === 'delete_member') {
         $residentCode = reg_text($payload['resident_id'] ?? '', 64);
-        if ($residentCode === '') {
-            reg_error(422, 'resident_id is required.');
+        $householdCodeHint = reg_text($payload['household_id'] ?? '', 64);
+        $memberOrderHint = max(0, (int) ($payload['member_order'] ?? 0));
+        $reason = reg_text($payload['reason'] ?? '', 120);
+        $notes = reg_text($payload['notes'] ?? '', 240);
+        if ($residentCode === '' && ($householdCodeHint === '' || $memberOrderHint <= 0)) {
+            reg_error(422, 'resident_id or household_id + member_order is required.');
         }
-        if (!reg_delete_member($pdo, $residentCode)) {
+        $deleteResult = reg_delete_member($pdo, $residentCode, $householdCodeHint, $memberOrderHint, $reason, $notes, $authUser);
+        if (!is_array($deleteResult)) {
             reg_error(404, 'Member record not found.');
         }
+        $deletedHouseholdCode = reg_text($deleteResult['household_id'] ?? $householdCodeHint, 64);
+        $deletedResidentCode = reg_text($deleteResult['resident_id'] ?? $residentCode, 64);
+        $deletedMemberName = reg_text($deleteResult['full_name'] ?? 'Member', 180);
+        $deletedMemberRelation = reg_text($deleteResult['relation_to_head'] ?? 'Member', 80);
+        $deletedReason = reg_text($deleteResult['reason'] ?? ($reason !== '' ? $reason : 'Unspecified'), 120);
+        $deletedNotes = reg_text($deleteResult['notes'] ?? $notes, 240);
+        $auditDetails = sprintf(
+            'Removed member %s (%s) from %s — Reason: %s%s',
+            $deletedMemberName !== '' ? $deletedMemberName : 'Member',
+            $deletedMemberRelation !== '' ? $deletedMemberRelation : 'Member',
+            $deletedHouseholdCode !== '' ? $deletedHouseholdCode : $deletedResidentCode,
+            $deletedReason !== '' ? $deletedReason : 'Unspecified',
+            $deletedNotes !== '' ? " ({$deletedNotes})" : ''
+        );
         reg_audit_log(
             $authUser,
             'registration_member_deleted',
             'deleted',
-            'Deleted household member record.',
-            'resident',
-            $residentCode
+            $auditDetails,
+            $deletedHouseholdCode !== '' ? 'household' : 'resident',
+            $deletedHouseholdCode !== '' ? $deletedHouseholdCode : $deletedResidentCode,
+            [
+                'member_name' => $deletedMemberName,
+                'relation_to_head' => $deletedMemberRelation,
+                'resident_id' => $deletedResidentCode,
+                'reason' => $deletedReason,
+                'notes' => $deletedNotes,
+            ]
         );
-        reg_respond(200, ['success' => true, 'resident_id' => $residentCode]);
+        reg_respond(200, [
+            'success' => true,
+            'resident_id' => $deletedResidentCode,
+            'household_id' => $deletedHouseholdCode,
+            'removed_entry' => $deleteResult['removed_entry'] ?? null,
+            'removed_members' => $deleteResult['removed_members'] ?? [],
+        ]);
     }
 
     reg_error(400, 'Unsupported action.');

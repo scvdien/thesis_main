@@ -11,6 +11,7 @@
     const editReturnIdFromQuery = params.get("return_id") || "";
     const PRESERVE_DRAFT_FLAG_KEY = "registration_preserve_draft";
 
+    const HEAD_KEY = "household_head_data";
     const MEMBERS_KEY = isHouseholdViewMode ? "household_view_temp_members" : "household_members";
     const EDIT_KEY = isHouseholdViewMode ? "household_view_temp_edit_index" : "household_member_edit_index";
     const MEMBER_FORM_DRAFT_KEY = isHouseholdViewMode ? "household_view_temp_member_form_draft" : "household_member_form_draft";
@@ -24,6 +25,7 @@
     const SYNC_QUEUE_KEY = "household_registration_sync_queue";
     const localStorage = window.createIndexedStorageProxy
       ? window.createIndexedStorageProxy([
+          HEAD_KEY,
           MEMBERS_KEY,
           EDIT_KEY,
           MEMBER_FORM_DRAFT_KEY,
@@ -565,12 +567,97 @@
       return compact;
     };
 
-    const buildMemberFullName = (member) => [
-      member?.first_name,
-      member?.middle_name,
-      member?.last_name,
-      member?.extension_name
-    ].map((part) => String(part || "").trim()).filter(Boolean).join(" ");
+    const buildMemberFullName = (member) => {
+      const ext = String(member?.extension_name || "").trim();
+      const cleanExt = (ext.toLowerCase() === "none") ? "" : ext;
+      return [
+        member?.first_name,
+        member?.middle_name,
+        member?.last_name,
+        cleanExt
+      ].map((part) => String(part || "").trim()).filter(Boolean).join(" ");
+    };
+
+    const normalizeNameToken = (val) => String(val || "").trim().toLowerCase().replace(/\s+/g, " ");
+
+    const isDuplicatePerson = (a, b) => {
+      if (!a || !b) return false;
+      const firstA = normalizeNameToken(a.first_name);
+      const firstB = normalizeNameToken(b.first_name);
+      const lastA = normalizeNameToken(a.last_name);
+      const lastB = normalizeNameToken(b.last_name);
+      const middleA = normalizeNameToken(a.middle_name);
+      const middleB = normalizeNameToken(b.middle_name);
+      const extA = normalizeNameToken(a.extension_name);
+      const extB = normalizeNameToken(b.extension_name);
+
+      if (!firstA || !lastA || !firstB || !lastB) return false;
+      if (firstA !== firstB || lastA !== lastB) return false;
+
+      // Middle name check: if both provide a middle name, they must match
+      if (middleA && middleB && middleA !== middleB) return false;
+
+      // Extension / suffix check (treat "none", "", null as identical)
+      const cleanExtA = (extA === "none") ? "" : extA;
+      const cleanExtB = (extB === "none") ? "" : extB;
+      if (cleanExtA !== cleanExtB) return false;
+
+      return true;
+    };
+
+    const getStoredHouseholdHead = () => {
+      if (isHouseholdViewMode) {
+        const context = getHouseholdViewContext();
+        if (context.record?.head && typeof context.record.head === "object") {
+          return context.record.head;
+        }
+        const storedMembers = readStoredMembers();
+        if (storedMembers.length > 0 && String(storedMembers[0]?.relation_to_head || "").toLowerCase() === "head") {
+          return storedMembers[0];
+        }
+        return null;
+      }
+      try {
+        const raw = localStorage.getItem(HEAD_KEY) || window.localStorage.getItem(HEAD_KEY);
+        const parsed = JSON.parse(raw || "{}");
+        return parsed && typeof parsed === "object" ? parsed : null;
+      } catch {
+        return null;
+      }
+    };
+
+    const duplicateMemberModalEl = document.getElementById("duplicateMemberModal");
+    const duplicateMemberModalTitle = document.getElementById("duplicateMemberModalTitle");
+    const duplicateMemberModalMessage = document.getElementById("duplicateMemberModalMessage");
+
+    const showDuplicateMemberModal = (name, duplicateType = "member") => {
+      const formattedName = String(name || "").trim() || "This person";
+      const message = duplicateType === "head"
+        ? `Ang pangalang <strong>${formattedName}</strong> ay nakatala na bilang <strong>Puno ng Sambahayan (Household Head)</strong> sa pamilyang ito. Hindi na ito maaaring idagdag muli bilang miyembro.`
+        : `Ang miyembrong si <strong>${formattedName}</strong> ay nakatala na sa sambahayang ito. Hindi pinahihintulutan ang magkaparehong miyembro.`;
+
+      if (duplicateMemberModalMessage) {
+        duplicateMemberModalMessage.innerHTML = message;
+      }
+      if (duplicateMemberModalTitle) {
+        duplicateMemberModalTitle.textContent = duplicateType === "head"
+          ? "Kapareho ng Household Head"
+          : "Duplicate Member Detected";
+      }
+
+      if (duplicateMemberModalEl && typeof bootstrap !== "undefined" && bootstrap.Modal) {
+        const modal = bootstrap.Modal.getOrCreateInstance(duplicateMemberModalEl);
+        modal.show();
+      } else {
+        alert(duplicateType === "head"
+          ? `Ang pangalang "${formattedName}" ay nakatala na bilang Household Head.`
+          : `Ang miyembrong si "${formattedName}" ay nakatala na sa sambahayang ito.`);
+      }
+    };
+
+    duplicateMemberModalEl?.addEventListener("hidden.bs.modal", () => {
+      document.getElementById("first_name")?.focus();
+    });
 
     const requestRegistrationJson = async (url, options = {}) => {
       const controller = new AbortController();
@@ -1120,6 +1207,10 @@
       if (draftHasPhotoId && draftPhotoId !== originalProfilePhotoId) {
         if (draftPhotoId) stagedProfilePhotoIds.add(draftPhotoId);
       }
+      if (!isEditing && !String(draft.data.first_name || "").trim() && !String(draft.data.last_name || "").trim()) {
+        if (draft.data.employment_status === "Employed") draft.data.employment_status = "";
+        if (draft.data.work_type === "Government") draft.data.work_type = "";
+      }
       await loadMember(draft.data);
     };
 
@@ -1388,6 +1479,30 @@
         return;
       }
 
+      // 1. Check for duplicates among existing members in this household
+      for (let i = 0; i < members.length; i++) {
+        if (isEditing && editIndex !== null && i === editIndex) {
+          continue;
+        }
+        if (currentClientMemberId && members[i]?.client_member_id === currentClientMemberId) {
+          continue;
+        }
+        if (isDuplicatePerson(memberData, members[i])) {
+          showDuplicateMemberModal(buildMemberFullName(memberData), "member");
+          return;
+        }
+      }
+
+      // 2. Check for duplicate against the Household Head
+      const head = getStoredHouseholdHead();
+      if (head && isDuplicatePerson(memberData, head)) {
+        const isEditingHeadItself = isHouseholdViewMode && isEditing && editIndex === 0;
+        if (!isEditingHeadItself) {
+          showDuplicateMemberModal(buildMemberFullName(memberData), "head");
+          return;
+        }
+      }
+
       isSubmittingMember = true;
       if (isEditing && editIndex !== null && editIndex < members.length) {
         members[editIndex] = memberData;
@@ -1449,4 +1564,22 @@
       await clearMemberFormDraft();
       await backToRegistration();
     });
+
+    let touchScrollStartY = 0;
+    window.addEventListener("touchstart", (e) => {
+      if (e.touches && e.touches[0]) {
+        touchScrollStartY = e.touches[0].clientY;
+      }
+    }, { passive: true });
+
+    window.addEventListener("touchmove", (e) => {
+      if (e.touches && e.touches[0]) {
+        const deltaY = Math.abs(e.touches[0].clientY - touchScrollStartY);
+        if (deltaY > 12) {
+          if (document.activeElement && document.activeElement.tagName === "INPUT" && document.activeElement.hasAttribute("list")) {
+            document.activeElement.blur();
+          }
+        }
+      }
+    }, { passive: true });
 })();

@@ -42,6 +42,23 @@ $editHouseholdId = trim((string) ($_GET['edit'] ?? ''));
 $isRegistrationEditMode = $editHouseholdId !== '';
 $registrationReturnSource = strtolower(trim((string) ($_GET['from'] ?? '')));
 $isHouseholdEditReturn = $isRegistrationEditMode && $registrationReturnSource === 'household-view';
+$canNavigateBackToHouseholds = in_array($authRole, [AUTH_ROLE_ADMIN, AUTH_ROLE_CAPTAIN], true);
+$registrationSelectedYear = trim((string) ($_GET['year'] ?? ''));
+$returnHouseholdId = trim((string) ($_GET['return_id'] ?? $editHouseholdId));
+if ($isHouseholdEditReturn && $returnHouseholdId !== '') {
+  $backToHouseholdsUrl = 'household-view.php?id=' . urlencode($returnHouseholdId) . ($registrationSelectedYear !== '' ? '&year=' . urlencode($registrationSelectedYear) : '');
+  $backToHouseholdsLabel = 'Back to Household';
+} else {
+  $backToHouseholdsUrl = 'households.php' . ($registrationSelectedYear !== '' ? '?year=' . urlencode($registrationSelectedYear) : '');
+  $backToHouseholdsLabel = 'Back to Households';
+}
+$regPdo = auth_db();
+$staffCanDissolveSetting = auth_get_setting($regPdo, 'staff_can_dissolve_household', '1') === '1';
+$staffCanReplaceHeadSetting = auth_get_setting($regPdo, 'staff_can_replace_head', '1') === '1';
+$isPrivilegedUser = in_array($authRole, [AUTH_ROLE_ADMIN, AUTH_ROLE_CAPTAIN, AUTH_ROLE_SECRETARY], true);
+$currentUserCanDissolve = $isPrivilegedUser || $staffCanDissolveSetting;
+$currentUserCanReplaceHead = $isPrivilegedUser || $staffCanReplaceHeadSetting;
+
 $registrationRequiresCredentialUpdate = $authRole === AUTH_ROLE_STAFF && !empty($authUser['requires_credential_update']);
 $showStaffAccountSettings = $authRole === AUTH_ROLE_STAFF;
 $staffCredentialsTitle = 'Change Credentials';
@@ -93,6 +110,7 @@ $registrationScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/registra
 $passwordToggleVersion = (string) (@filemtime(__DIR__ . '/assets/js/password-toggle.js') ?: time());
 $registrationPhotoStorageVersion = (string) (@filemtime(__DIR__ . '/assets/js/registration-photo-storage.js') ?: time());
 $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.js') ?: time());
+$pickerBottomSheetVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bottom-sheet.js') ?: time());
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -158,6 +176,8 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
   data-current-created-at="<?= htmlspecialchars($registrationCurrentCreatedAt, ENT_QUOTES, 'UTF-8') ?>"
   data-registered-count="<?= $staffRegisteredCount ?>"
   data-offline-reauth-token="<?= htmlspecialchars((string) ($authUser['offline_reauth_token'] ?? ''), ENT_QUOTES, 'UTF-8') ?>"
+  data-can-dissolve="<?= $currentUserCanDissolve ? '1' : '0' ?>"
+  data-can-replace-head="<?= $currentUserCanReplaceHead ? '1' : '0' ?>"
 >
 <?php echo auth_client_role_script($authRole); ?>
 <div class="layout">
@@ -242,6 +262,11 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       </div>
       <div class="content-meta">
         <div class="content-meta-actions">
+          <?php if ($canNavigateBackToHouseholds): ?>
+          <a href="<?= htmlspecialchars($backToHouseholdsUrl, ENT_QUOTES, 'UTF-8') ?>" class="btn btn-outline-secondary btn-sm back-to-households-btn" id="backToHouseholdsBtn" title="<?= htmlspecialchars($backToHouseholdsLabel, ENT_QUOTES, 'UTF-8') ?>">
+            <i class="bi bi-arrow-left"></i> <span class="back-btn-label-desktop"><?= htmlspecialchars($backToHouseholdsLabel, ENT_QUOTES, 'UTF-8') ?></span><span class="back-btn-label-mobile">Back</span>
+          </a>
+          <?php endif; ?>
           <?php if (!$isRegistrationEditMode): ?>
           <button type="button" class="btn btn-outline-primary btn-sm" id="loadExistingBtn">
             <i class="bi bi-folder2-open"></i> Load Existing Household
@@ -255,9 +280,11 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
 
     <!-- A. Household Head Information -->
     <div class="card section-card mb-4">
-      <div class="card-header section-header d-flex justify-content-between align-items-center">
-        <span>A. Household Head Information</span>
-        <span class="badge rounded-pill">Required fields are marked *</span>
+      <div class="card-header section-header head-section-header d-flex justify-content-between align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 head-section-title-wrap min-w-0">
+          <span class="head-section-title">A. Household Head Information</span>
+          <span class="badge rounded-pill d-none d-md-inline-block">Required fields are marked *</span>
+        </div>
       </div>
       <div class="card-body">
         <section class="registration-photo-panel registration-photo-panel-single" aria-labelledby="registrationPhotosHeading">
@@ -311,79 +338,73 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
           <div class="col-md-3"><label class="form-label">Middle Name</label><input type="text" class="form-control" name="middle_name"></div>
           <div class="col-md-3"><label class="form-label required">Last Name</label><input type="text" class="form-control" name="last_name" required></div>
           <div class="col-md-3">
-            <label class="form-label">Extension Name</label>
-            <select class="form-select" name="extension_name">
-              <option value="">None</option>
-              <option>Jr.</option>
-              <option>Sr.</option>
-              <option>II</option>
-              <option>III</option>
-              <option>IV</option>
-              <option>V</option>
-            </select>
+            <label class="form-label" for="extension_name">Extension Name</label>
+            <input type="text" class="form-control" name="extension_name" id="extension_name" list="extension_name_options" placeholder="None">
+            <datalist id="extension_name_options">
+              <option value="None"></option>
+              <option value="Jr."></option>
+              <option value="Sr."></option>
+              <option value="II"></option>
+              <option value="III"></option>
+              <option value="IV"></option>
+              <option value="V"></option>
+            </datalist>
           </div>
           <div class="col-md-3"><label class="form-label required">Birthday</label><input type="date" class="form-control" name="birthday" id="birthday" required></div>
-          <div class="col-md-3"><label class="form-label required">Sex/Gender</label>
-            <select class="form-select" name="sex" id="sex" required>
-              <option value="">Select</option><option>Male</option><option>Female</option>
-            </select>
-          </div>
-          <div class="col-md-3"><label class="form-label required">Civil Status</label>
-            <select class="form-select" name="civil_status" required>
-              <option value="">Select</option>
-              <option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option>
-            </select>
+          <div class="col-md-3">
+            <label class="form-label required" for="sex">Sex/Gender</label>
+            <input type="text" class="form-control" name="sex" id="sex" list="sex_options" placeholder="Select" required>
+            <datalist id="sex_options">
+              <option value="Male"></option>
+              <option value="Female"></option>
+            </datalist>
           </div>
           <div class="col-md-3">
-            <label class="form-label">Nationality/Citizenship</label>
-            <input type="text" class="form-control" name="citizenship" list="citizenship_options" value="Filipino">
-            <datalist id="citizenship_options">
-              <option value="Filipino"></option>
-              <option value="Dual Citizen"></option>
-              <option value="Naturalized Filipino"></option>
-              <option value="American"></option>
-              <option value="Chinese"></option>
-              <option value="Japanese"></option>
-              <option value="Korean"></option>
-              <option value="Indian"></option>
-              <option value="Canadian"></option>
-              <option value="Australian"></option>
-              <option value="British"></option>
+            <label class="form-label required" for="civil_status">Civil Status</label>
+            <input type="text" class="form-control" name="civil_status" id="civil_status" list="civil_status_options" placeholder="Select" required>
+            <datalist id="civil_status_options">
+              <option value="Single"></option>
+              <option value="Married"></option>
+              <option value="Widowed"></option>
+              <option value="Separated"></option>
+            </datalist>
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="head_citizenship">Nationality/Citizenship</label>
+            <input type="text" class="form-control" name="citizenship" id="head_citizenship" value="Filipino" data-picker="none">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="religion">Religion</label>
+            <input type="text" class="form-control" name="religion" id="religion" list="religion_options" placeholder="Select">
+            <datalist id="religion_options">
+              <option value="Roman Catholic"></option>
+              <option value="Iglesia ni Cristo"></option>
+              <option value="Islam"></option>
+              <option value="Born Again Christian"></option>
+              <option value="Protestant"></option>
+              <option value="Seventh-day Adventist"></option>
+              <option value="Jehovah's Witness"></option>
+              <option value="Philippine Independent Church"></option>
+              <option value="Buddhism"></option>
+              <option value="Hinduism"></option>
+              <option value="None"></option>
               <option value="Other"></option>
             </datalist>
           </div>
           <div class="col-md-3">
-            <label class="form-label">Religion</label>
-            <select class="form-select" name="religion">
-              <option value="">Select</option>
-              <option>Roman Catholic</option>
-              <option>Iglesia ni Cristo</option>
-              <option>Islam</option>
-              <option>Born Again Christian</option>
-              <option>Protestant</option>
-              <option>Seventh-day Adventist</option>
-              <option>Jehovah's Witness</option>
-              <option>Philippine Independent Church</option>
-              <option>Buddhism</option>
-              <option>Hinduism</option>
-              <option>None</option>
-              <option>Other</option>
-            </select>
-          </div>
-          <div class="col-md-3">
-            <label class="form-label">Blood Type</label>
-            <select class="form-select" name="blood_type">
-              <option value="">Select</option>
-              <option>Unknown</option>
-              <option>A+</option>
-              <option>A-</option>
-              <option>B+</option>
-              <option>B-</option>
-              <option>AB+</option>
-              <option>AB-</option>
-              <option>O+</option>
-              <option>O-</option>
-            </select>
+            <label class="form-label" for="blood_type">Blood Type</label>
+            <input type="text" class="form-control" name="blood_type" id="blood_type" list="blood_type_options" placeholder="Select">
+            <datalist id="blood_type_options">
+              <option value="Unknown"></option>
+              <option value="A+"></option>
+              <option value="A-"></option>
+              <option value="B+"></option>
+              <option value="B-"></option>
+              <option value="AB+"></option>
+              <option value="AB-"></option>
+              <option value="O+"></option>
+              <option value="O-"></option>
+            </datalist>
           </div>
           <div class="col-md-2"><label class="form-label">Height (cm)</label><input type="number" class="form-control positive-num" name="height" min="0" step="any" placeholder="cm"></div>
           <div class="col-md-2"><label class="form-label">Weight (kg)</label><input type="number" class="form-control positive-num" name="weight" min="0" step="any" placeholder="kg"></div>
@@ -420,17 +441,17 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
           </div>
           <div class="col-md-4"><label class="form-label required">Complete Address</label><input type="text" class="form-control" name="address" required></div>
           <div class="col-md-4">
-            <label class="form-label required">Zone</label>
-            <select class="form-select" name="zone" required>
-              <option value="">Select</option>
-              <option>Zone 1</option>
-              <option>Zone 2</option>
-              <option>Zone 3</option>
-              <option>Zone 4</option>
-              <option>Zone 5</option>
-              <option>Zone 6</option>
-              <option>Zone 7</option>
-            </select>
+            <label class="form-label required" for="zone">Zone</label>
+            <input type="text" class="form-control" name="zone" id="zone" list="zone_options" placeholder="Select" required>
+            <datalist id="zone_options">
+              <option value="Zone 1"></option>
+              <option value="Zone 2"></option>
+              <option value="Zone 3"></option>
+              <option value="Zone 4"></option>
+              <option value="Zone 5"></option>
+              <option value="Zone 6"></option>
+              <option value="Zone 7"></option>
+            </datalist>
           </div>
           <div class="col-md-4"><label class="form-label">Barangay</label><input type="text" class="form-control" name="barangay"></div>
           <div class="col-md-4"><label class="form-label">City/Municipality</label><input type="text" class="form-control" name="city"></div>
@@ -445,26 +466,56 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-4">
-            <label class="form-label required">Educational Attainment</label>
-            <select class="form-select" name="education" id="head_education" required>
-              <option value="">Select</option>
-              <option>No Formal Education</option>
-              <option>Elementary</option>
-              <option>Junior High School</option>
-              <option>Senior High School</option>
-              <option>Vocational/Technical</option>
-              <option>College</option>
-              <option>Postgraduate</option>
-            </select>
+            <label class="form-label required" for="head_education">Educational Attainment</label>
+            <input type="text" class="form-control" name="education" id="head_education" list="education_options" placeholder="Select" required>
+            <datalist id="education_options">
+              <option value="No Formal Education"></option>
+              <option value="Elementary"></option>
+              <option value="Junior High School"></option>
+              <option value="Senior High School"></option>
+              <option value="Vocational/Technical"></option>
+              <option value="College"></option>
+              <option value="Postgraduate"></option>
+            </datalist>
           </div>
           <div class="col-md-4 head-education-subfield"><label class="form-label">Degree/Course</label><input type="text" class="form-control" name="degree"></div>
           <div class="col-md-4 head-education-subfield"><label class="form-label">School Name</label><input type="text" class="form-control" name="school_name"></div>
-          <div class="col-md-3 head-education-subfield"><label class="form-label">School Type</label>
-            <select class="form-select" name="school_type"><option value="">N/A</option><option>Private</option><option>Public</option></select>
+          <div class="col-md-3 head-education-subfield">
+            <label class="form-label">School Type</label>
+            <input type="text" class="form-control" name="school_type" id="school_type" list="head_school_type_options" value="" placeholder="N/A">
+            <datalist id="head_school_type_options">
+              <option value="Public"></option>
+              <option value="Private"></option>
+              <option value="N/A"></option>
+            </datalist>
           </div>
-          <div class="col-md-3 head-education-subfield"><label class="form-label">Drop Out?</label><select class="form-select" name="dropout"><option value="">N/A</option><option>No</option><option>Yes</option></select></div>
-          <div class="col-md-3 head-education-subfield"><label class="form-label">Out of School Youth?</label><select class="form-select" name="osy"><option value="">N/A</option><option>No</option><option>Yes</option></select></div>
-          <div class="col-md-3 head-education-subfield"><label class="form-label">Currently Studying?</label><select class="form-select" name="currently_studying"><option value="">N/A</option><option>No</option><option>Yes</option></select></div>
+          <div class="col-md-3 head-education-subfield">
+            <label class="form-label">Drop Out?</label>
+            <input type="text" class="form-control" name="dropout" id="dropout" list="head_dropout_options" value="No" placeholder="Select">
+            <datalist id="head_dropout_options">
+              <option value="No"></option>
+              <option value="Yes"></option>
+              <option value="N/A"></option>
+            </datalist>
+          </div>
+          <div class="col-md-3 head-education-subfield">
+            <label class="form-label">Out of School Youth?</label>
+            <input type="text" class="form-control" name="osy" id="osy" list="head_osy_options" value="No" placeholder="Select">
+            <datalist id="head_osy_options">
+              <option value="No"></option>
+              <option value="Yes"></option>
+              <option value="N/A"></option>
+            </datalist>
+          </div>
+          <div class="col-md-3 head-education-subfield">
+            <label class="form-label">Currently Studying?</label>
+            <input type="text" class="form-control" name="currently_studying" id="currently_studying" list="head_studying_options" value="No" placeholder="Select">
+            <datalist id="head_studying_options">
+              <option value="No"></option>
+              <option value="Yes"></option>
+              <option value="N/A"></option>
+            </datalist>
+          </div>
         </div>
       </div>
     </div>
@@ -494,34 +545,42 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
               <option value="Student"></option>
               <option value="Retired"></option>
               <option value="Unemployed"></option>
+              <option value="Not Applicable"></option>
               <option value="Other"></option>
             </datalist>
           </div>
-          <div class="col-md-3"><label class="form-label required">Employment Status</label>
-            <select class="form-select" name="employment_status" required>
-              <option>Employed</option>
-              <option>Unemployed</option>
-              <option>Self-employed</option>
-              <option>Student</option>
-              <option>Homemaker</option>
-              <option>Retired</option>
-              <option>Seasonal Worker</option>
-              <option>Unable to Work</option>
-            </select>
+          <div class="col-md-3">
+            <label class="form-label required">Employment Status</label>
+            <input type="text" class="form-control" name="employment_status" list="employment_status_options" placeholder="Select" required>
+            <datalist id="employment_status_options">
+              <option value="Employed"></option>
+              <option value="Unemployed"></option>
+              <option value="Self-employed"></option>
+              <option value="Student"></option>
+              <option value="Homemaker"></option>
+              <option value="Retired"></option>
+              <option value="Seasonal Worker"></option>
+              <option value="Unable to Work"></option>
+              <option value="Not Applicable"></option>
+              <option value="Other"></option>
+            </datalist>
           </div>
-          <div class="col-md-3"><label class="form-label required">Type of Work</label>
-            <select class="form-select" name="work_type" required>
-              <option>Government</option>
-              <option>Private</option>
-              <option>Self-employed</option>
-              <option>Freelance</option>
-              <option>Contractual</option>
-              <option>Seasonal</option>
-              <option>Agricultural</option>
-              <option>Informal Sector</option>
-              <option>Overseas Filipino Worker (OFW)</option>
-              <option>Not Applicable</option>
-            </select>
+          <div class="col-md-3">
+            <label class="form-label required">Type of Work</label>
+            <input type="text" class="form-control" name="work_type" list="work_type_options" placeholder="Select" required>
+            <datalist id="work_type_options">
+              <option value="Government"></option>
+              <option value="Private"></option>
+              <option value="Self-employed"></option>
+              <option value="Freelance"></option>
+              <option value="Contractual"></option>
+              <option value="Seasonal"></option>
+              <option value="Agricultural"></option>
+              <option value="Informal Sector"></option>
+              <option value="Overseas Filipino Worker (OFW)"></option>
+              <option value="Not Applicable"></option>
+              <option value="Other"></option>
+            </datalist>
           </div>
           <div class="col-md-3"><label class="form-label">Monthly Income</label><input type="text" class="form-control" name="monthly_income" placeholder="optional"></div>
         </div>
@@ -533,12 +592,31 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       <div class="card-header section-header d-flex justify-content-between align-items-center">E. Social Welfare <span class="badge rounded-pill bg-light text-muted fw-normal">Optional</span></div>
       <div class="card-body">
         <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3">
-          <div class="col"><label class="form-label">4Ps Member?</label><select class="form-select" name="4ps"><option>No</option><option>Yes</option></select></div>
-          <div class="col"><label class="form-label">Senior Citizen?</label><select class="form-select" name="senior"><option>No</option><option>Yes</option></select></div>
-          <div class="col"><label class="form-label">Solo Parent?</label><select class="form-select" name="solo_parent"><option>No</option><option>Yes</option></select></div>
-          <div class="col"><label class="form-label">PWD?</label><select class="form-select" name="pwd"><option>No</option><option>Yes</option></select></div>
-          <div class="col"><label class="form-label">Indigenous People (IP)?</label><select class="form-select" name="ip"><option>No</option><option>Yes</option></select></div>
+          <div class="col">
+            <label class="form-label">4Ps Member?</label>
+            <input type="text" class="form-control" name="4ps" id="4ps" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
+          <div class="col">
+            <label class="form-label">Senior Citizen?</label>
+            <input type="text" class="form-control" name="senior" id="senior" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
+          <div class="col">
+            <label class="form-label">Solo Parent?</label>
+            <input type="text" class="form-control" name="solo_parent" id="solo_parent" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
+          <div class="col">
+            <label class="form-label">PWD?</label>
+            <input type="text" class="form-control" name="pwd" id="pwd" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
+          <div class="col">
+            <label class="form-label">Indigenous People (IP)?</label>
+            <input type="text" class="form-control" name="ip" id="ip" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
         </div>
+        <datalist id="head_social_yes_no_options">
+          <option value="No"></option>
+          <option value="Yes"></option>
+        </datalist>
       </div>
     </div>
 
@@ -547,7 +625,10 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       <div class="card-header section-header d-flex justify-content-between align-items-center">F. Voter Information <span class="badge rounded-pill bg-light text-muted fw-normal">Optional</span></div>
       <div class="card-body">
         <div class="row g-3">
-          <div class="col-md-6"><label class="form-label">Registered Voter?</label><select class="form-select" name="voter"><option>No</option><option>Yes</option></select></div>
+          <div class="col-md-6">
+            <label class="form-label">Registered Voter?</label>
+            <input type="text" class="form-control" name="voter" id="voter" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
           <div class="col-md-6"><label class="form-label">Precinct Number</label><input type="text" class="form-control" name="precinct"></div>
         </div>
       </div>
@@ -585,26 +666,26 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
             </div>
           </div>
           <div class="col-md-3">
-            <label class="form-label required">Relationship to Head</label>
-            <select class="form-select" name="relation_to_head" required>
-              <option value="">Select</option>
-              <option>Head</option>
-              <option>Spouse</option>
-              <option>Father</option>
-              <option>Mother</option>
-              <option>Son</option>
-              <option>Daughter</option>
-              <option>Brother</option>
-              <option>Sister</option>
-              <option>Grandfather</option>
-              <option>Grandmother</option>
-              <option>Grandson</option>
-              <option>Granddaughter</option>
-              <option>In-law</option>
-              <option>Other Relative</option>
-              <option>Non-relative</option>
-              <option>Other</option>
-            </select>
+            <label class="form-label required" for="relation_to_head">Relationship to Head</label>
+            <input type="text" class="form-control" name="relation_to_head" id="relation_to_head" list="relation_to_head_options" placeholder="Select" value="Head" required>
+            <datalist id="relation_to_head_options">
+              <option value="Head"></option>
+              <option value="Spouse"></option>
+              <option value="Father"></option>
+              <option value="Mother"></option>
+              <option value="Son"></option>
+              <option value="Daughter"></option>
+              <option value="Brother"></option>
+              <option value="Sister"></option>
+              <option value="Grandfather"></option>
+              <option value="Grandmother"></option>
+              <option value="Grandson"></option>
+              <option value="Granddaughter"></option>
+              <option value="In-law"></option>
+              <option value="Other Relative"></option>
+              <option value="Non-relative"></option>
+              <option value="Other"></option>
+            </datalist>
           </div>
           <div class="col-md-3"><label class="form-label">No. of Children</label><input type="number" class="form-control" name="num_children" readonly></div>
           <div class="col-md-3"><label class="form-label">Marital Partner Name</label><input type="text" class="form-control" name="partner_name" placeholder="optional"></div>
@@ -618,35 +699,36 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       <div class="card-body">
         <div class="row g-3">
           <div class="col-md-4">
-            <label class="form-label">House Ownership</label>
-            <select class="form-select" name="ownership">
-              <option>Owned</option>
-              <option>Rented</option>
-              <option>Rent-free</option>
-              <option>Shared/Co-owned</option>
-              <option>Government-provided</option>
-              <option>Employer-provided</option>
-              <option>Informal Settler</option>
-              <option>Other</option>
-            </select>
+            <label class="form-label" for="ownership">House Ownership</label>
+            <input type="text" class="form-control" name="ownership" id="ownership" list="ownership_options" placeholder="Select or type" value="Owned">
+            <datalist id="ownership_options">
+              <option value="Owned"></option>
+              <option value="Rented"></option>
+              <option value="Rent-free"></option>
+              <option value="Shared/Co-owned"></option>
+              <option value="Government-provided"></option>
+              <option value="Employer-provided"></option>
+              <option value="Informal Settler"></option>
+              <option value="Other"></option>
+            </datalist>
           </div>
           <div class="col-md-4">
-            <label class="form-label">House Type</label>
-            <select class="form-select" name="house_type">
-              <option value="" selected>Select</option>
-              <option>Concrete</option>
-              <option>Semi-concrete</option>
-              <option>Wood</option>
-              <option>Mixed</option>
-              <option>Makeshift/Light Materials</option>
-              <option>Apartment/Condominium</option>
-              <option>Duplex</option>
-              <option>Other</option>
-            </select>
+            <label class="form-label" for="house_type">House Type</label>
+            <input type="text" class="form-control" name="house_type" id="house_type" list="house_type_options" placeholder="Select or type">
+            <datalist id="house_type_options">
+              <option value="Concrete"></option>
+              <option value="Semi-concrete"></option>
+              <option value="Wood"></option>
+              <option value="Mixed"></option>
+              <option value="Makeshift/Light Materials"></option>
+              <option value="Apartment/Condominium"></option>
+              <option value="Duplex"></option>
+              <option value="Other"></option>
+            </datalist>
           </div>
           <div class="col-md-4">
-            <label class="form-label">Toilet Type</label>
-            <input class="form-control" list="toilet_options" name="toilet" id="toilet" placeholder="Select or type">
+            <label class="form-label" for="toilet">Toilet Type</label>
+            <input type="text" class="form-control" list="toilet_options" name="toilet" id="toilet" placeholder="Select or type">
             <datalist id="toilet_options">
               <option value="Water-sealed (Flush toilet)"></option>
               <option value="Pour-flush"></option>
@@ -659,10 +741,13 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
             </datalist>
           </div>
           <div class="col-md-3"><label class="form-label">Number of Rooms</label><input type="number" class="form-control" name="num_rooms"></div>
-          <div class="col-md-3"><label class="form-label">Electricity?</label><select class="form-select" name="electricity"><option>No</option><option>Yes</option></select></div>
           <div class="col-md-3">
-            <label class="form-label">Water Source</label>
-            <input class="form-control" list="water_source_options" name="water" id="water_source" placeholder="Select or type">
+            <label class="form-label">Electricity?</label>
+            <input type="text" class="form-control" name="electricity" id="electricity" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
+          <div class="col-md-3">
+            <label class="form-label" for="water_source">Water Source</label>
+            <input type="text" class="form-control" list="water_source_options" name="water" id="water_source" placeholder="Select or type">
             <datalist id="water_source_options">
               <option value="Piped water (Direktang linya ng tubig sa bahay)"></option>
               <option value="Deep well (Malalim na balon na may pump)"></option>
@@ -676,7 +761,10 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
               <option value="Other (Specify)"></option>
             </datalist>
           </div>
-          <div class="col-md-3"><label class="form-label">Internet Access?</label><select class="form-select" name="internet"><option>No</option><option>Yes</option></select></div>
+          <div class="col-md-3">
+            <label class="form-label">Internet Access?</label>
+            <input type="text" class="form-control" name="internet" id="internet" list="head_social_yes_no_options" value="No" placeholder="Select">
+          </div>
         </div>
       </div>
     </div>
@@ -685,13 +773,11 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
     <div class="action-bar">
       <div class="action-buttons">
         <button type="button" class="btn btn-outline-primary" id="previewBtn"><i class="bi bi-eye"></i> Preview</button>
-        <?php if (!$isRegistrationEditMode): ?>
-        <button type="button" class="btn btn-secondary" id="clearBtn"><i class="bi bi-x-circle"></i> Clear</button>
-        <button type="button" class="btn btn-outline-primary d-none" id="cancelEditBtn"><i class="bi bi-arrow-left"></i> Back to Registration</button>
-        <?php else: ?>
-        <button type="button" class="btn btn-outline-primary" id="cancelEditBtn"><i class="bi bi-arrow-left"></i> <?= $isHouseholdEditReturn ? 'Back to Household' : 'Back to Registration' ?></button>
-        <?php endif; ?>
-        <button type="button" class="btn btn-primary" id="saveBtn"><i class="bi bi-save"></i> Save Registration</button>
+        <button type="button" class="btn btn-outline-primary <?= $isRegistrationEditMode ? '' : 'd-none' ?>" id="cancelEditBtn"><i class="bi bi-arrow-left"></i> <span class="cancel-edit-text-desktop d-none d-sm-inline"><?= $isHouseholdEditReturn ? 'Back to Household' : 'Back to Registration' ?></span><span class="cancel-edit-text-mobile d-inline d-sm-none">Back</span></button>
+        <button type="button" class="btn btn-secondary <?= $isRegistrationEditMode ? 'd-none' : '' ?>" id="clearBtn"><i class="bi bi-x-circle"></i> Clear</button>
+        <button type="button" class="btn btn-outline-danger <?= ($isRegistrationEditMode && $currentUserCanDissolve) ? '' : 'd-none' ?>" id="dissolveHouseholdBtn"><i class="bi bi-house-slash"></i> Dissolve Household</button>
+        <button type="button" class="btn btn-primary" id="saveBtn"><i class="bi bi-save"></i> <?= $isRegistrationEditMode ? 'Update Household' : 'Save Registration' ?></button>
+        <button type="button" class="btn btn-outline-secondary action-more-btn" id="actionMoreBtn" aria-label="More options" title="More Options"><i class="bi bi-three-dots-vertical"></i><span class="d-none d-md-inline ms-1">More</span></button>
       </div>
     </div>
 
@@ -704,6 +790,50 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       </div>
     </footer>
   </main>
+</div>
+
+<!-- Mobile More Actions Bottom Sheet Modal -->
+<div class="modal fade picker-modal-sheet" id="moreActionsModal" tabindex="-1" aria-labelledby="moreActionsModalTitle" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-bottom">
+    <div class="modal-content p-3 pb-4">
+      <div class="picker-drag-handle" aria-hidden="true"></div>
+      <div class="d-flex align-items-center justify-content-between mb-3 px-1 pt-1">
+        <h6 class="modal-title fw-bold mb-0 text-dark" id="moreActionsModalTitle">More Actions</h6>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="list-group list-group-flush border-0">
+        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3 px-3 border-0 rounded-3 mb-2 bg-light <?= ($isRegistrationEditMode && $currentUserCanReplaceHead) ? '' : 'd-none' ?>" id="sheetReplaceHeadBtn">
+          <div class="more-action-icon bg-warning-subtle text-warning-emphasis rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-arrow-repeat fs-5"></i>
+          </div>
+          <div class="text-start">
+            <div class="fw-semibold text-dark fs-6">Change / Replace Head</div>
+            <div class="small text-muted">Select a new household head from family members</div>
+          </div>
+        </button>
+
+        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3 px-3 border-0 rounded-3 mb-2 bg-light" id="sheetPreviewBtn">
+          <div class="more-action-icon bg-primary-subtle text-primary rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-eye fs-5"></i>
+          </div>
+          <div class="text-start">
+            <div class="fw-semibold text-dark fs-6">Preview Registration</div>
+            <div class="small text-muted">Review filled details before saving</div>
+          </div>
+        </button>
+
+        <button type="button" class="list-group-item list-group-item-action d-flex align-items-center gap-3 py-3 px-3 border-0 rounded-3 text-danger bg-danger-subtle bg-opacity-25 <?= ($isRegistrationEditMode && $currentUserCanDissolve) ? '' : 'd-none' ?>" id="sheetDissolveBtn">
+          <div class="more-action-icon bg-danger-subtle text-danger rounded-circle d-flex align-items-center justify-content-center">
+            <i class="bi bi-house-slash fs-5"></i>
+          </div>
+          <div class="text-start">
+            <div class="fw-semibold text-danger fs-6">Dissolve / Remove Household</div>
+            <div class="small text-muted">Family relocated, deceased, or house demolished</div>
+          </div>
+        </button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <!-- Preview Modal -->
@@ -853,11 +983,148 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
       <div class="modal-icon mb-3 text-danger">
         <i class="bi bi-trash-fill fs-1"></i>
       </div>
-      <h5 class="modal-title mb-2">Delete Member</h5>
-      <p class="mb-3">Are you sure you want to delete this member?</p>
+      <h5 class="modal-title mb-2">Remove Household Member</h5>
+      <p class="mb-3" id="deleteMemberModalMessage">Are you sure you want to remove this member?</p>
+      <div id="deleteMemberReasonWrap" class="text-start mb-3 d-none">
+        <label for="deleteMemberReasonSelect" class="form-label fw-semibold small mb-1">Reason for Removal <span class="text-danger">*</span></label>
+        <div class="picker-input-wrap">
+          <input
+            type="text"
+            class="form-control mb-2"
+            id="deleteMemberReasonSelect"
+            list="deleteMemberReasonOptions"
+            placeholder="Select reason..."
+            readonly
+            data-picker="bottom-sheet"
+            data-picker-title="Reason for Removal"
+            data-picker-search="false"
+            data-picker-custom="false"
+          >
+        </div>
+        <datalist id="deleteMemberReasonOptions">
+          <option value="Deceased"></option>
+          <option value="Married / New Household"></option>
+          <option value="Moved Out / Relocated"></option>
+          <option value="Other"></option>
+        </datalist>
+        <div id="deleteMemberOtherReasonWrap" class="mt-2 d-none">
+          <label for="deleteMemberReasonNotes" class="form-label fw-semibold small mb-1">Specify Reason <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="deleteMemberReasonNotes" maxlength="160" placeholder="Enter specific reason for removal...">
+        </div>
+        <div id="deleteMemberReasonError" class="text-danger small mt-1 d-none">Please select a reason for removing this member.</div>
+      </div>
       <div class="d-flex justify-content-center gap-2 flex-wrap">
         <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
-        <button type="button" class="btn btn-danger btn-modern" id="deleteMemberConfirm">Delete</button>
+        <button type="button" class="btn btn-danger btn-modern" id="deleteMemberConfirm">Remove Member</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Replace Household Head Modal -->
+<div class="modal fade" id="replaceHeadModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modern-modal p-4">
+      <div class="text-center mb-3">
+        <div class="modal-icon mb-2 text-warning">
+          <i class="bi bi-arrow-repeat fs-1"></i>
+        </div>
+        <h5 class="modal-title mb-1">Change / Replace Household Head</h5>
+        <p class="text-muted small mb-0">Select a family member to replace the current Household Head and specify the reason for replacement.</p>
+      </div>
+
+      <div class="mb-3 p-2 bg-light rounded border text-start">
+        <span class="text-muted small d-block">Current Household Head:</span>
+        <strong id="replaceHeadCurrentName" class="fs-6 text-dark">-</strong>
+      </div>
+
+      <div id="replaceHeadNoMembersAlert" class="alert alert-warning small d-none" role="alert">
+        <div class="d-flex align-items-start gap-2 mb-2">
+          <i class="bi bi-exclamation-triangle-fill text-warning flex-shrink-0 mt-1"></i>
+          <div>There are no other household members available to replace the head.</div>
+        </div>
+        <p class="text-muted small mb-2">If this household has no remaining residents (e.g. head is deceased, family relocated, or house abandoned), you can dissolve and remove this household record.</p>
+        <button type="button" class="btn btn-outline-danger btn-sm w-100" id="replaceHeadToDissolveBtn">
+          <i class="bi bi-house-slash"></i> Dissolve / Remove Household
+        </button>
+      </div>
+
+      <div id="replaceHeadFormFields">
+        <div class="mb-3 text-start">
+          <label for="replaceHeadMemberSelect" class="form-label fw-semibold small mb-1">New Household Head <span class="text-danger">*</span></label>
+          <select class="form-select" id="replaceHeadMemberSelect" data-picker="bottom-sheet" data-picker-title="New Household Head" data-picker-custom="false">
+            <option value="" disabled selected>Select a family member...</option>
+          </select>
+        </div>
+
+        <div class="mb-3 text-start">
+          <label for="replaceHeadReasonSelect" class="form-label fw-semibold small mb-1">Reason for Replacement <span class="text-danger">*</span></label>
+          <select class="form-select" id="replaceHeadReasonSelect" data-picker="bottom-sheet" data-picker-title="Reason for Replacement" data-picker-search="false" data-picker-custom="false">
+            <option value="Deceased">Deceased</option>
+            <option value="Moved Out / Relocated">Moved Out / Relocated</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div id="replaceHeadOtherReasonWrap" class="mb-3 text-start d-none">
+          <label for="replaceHeadReasonNotes" class="form-label fw-semibold small mb-1">Specify Reason <span class="text-danger">*</span></label>
+          <input type="text" class="form-control" id="replaceHeadReasonNotes" maxlength="160" placeholder="Enter specific reason for replacement...">
+        </div>
+      </div>
+
+      <div class="d-flex justify-content-center gap-2 flex-wrap mt-2">
+        <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-primary btn-modern" id="confirmReplaceHeadBtn">
+          <i class="bi bi-check2-circle"></i> Confirm New Head
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Dissolve / Remove Household Modal -->
+<div class="modal fade" id="dissolveHouseholdModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content modern-modal p-4 text-center">
+      <div class="modal-icon mb-2 text-danger">
+        <i class="bi bi-house-slash fs-1"></i>
+      </div>
+      <h5 class="modal-title mb-1">Dissolve / Remove Household</h5>
+      <p class="text-muted small mb-3">This action will remove the household record from the active census registry because there are no longer active residents living in this household.</p>
+
+      <div class="p-2 bg-light rounded border text-start mb-3">
+        <div class="d-flex justify-content-between align-items-center mb-1">
+          <span class="text-muted small">Household ID:</span>
+          <strong id="dissolveHouseholdIdLabel" class="small text-dark">-</strong>
+        </div>
+        <div class="d-flex justify-content-between align-items-center">
+          <span class="text-muted small">Household Head:</span>
+          <strong id="dissolveHouseholdHeadLabel" class="small text-dark">-</strong>
+        </div>
+      </div>
+
+      <div class="text-start mb-3">
+        <label for="dissolveReasonSelect" class="form-label fw-semibold small mb-1">Reason for Dissolution / Removal <span class="text-danger">*</span></label>
+        <select class="form-select" id="dissolveReasonSelect" data-picker="bottom-sheet" data-picker-title="Reason for Dissolution" data-picker-search="false" data-picker-custom="false">
+          <option value="Head Deceased (No Remaining Members)">Head Deceased (No Remaining Members)</option>
+          <option value="Entire Family Relocated / Moved Out of Barangay">Entire Family Relocated / Moved Out of Barangay</option>
+          <option value="Abandoned / Demolished House">Abandoned / Demolished House</option>
+          <option value="Other">Other (Specify)</option>
+        </select>
+      </div>
+
+      <div id="dissolveOtherReasonWrap" class="text-start mb-3 d-none">
+        <label for="dissolveReasonNotes" class="form-label fw-semibold small mb-1">Specify Reason / Notes <span class="text-danger">*</span></label>
+        <input type="text" class="form-control" id="dissolveReasonNotes" maxlength="160" placeholder="Enter specific reason for dissolution...">
+      </div>
+
+      <div id="dissolveErrorAlert" class="alert alert-danger small d-none text-start mb-3" role="alert"></div>
+
+      <div class="d-flex justify-content-center gap-2 flex-wrap">
+        <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger btn-modern" id="confirmDissolveHouseholdBtn">
+          <i class="bi bi-trash"></i> Confirm Dissolve
+        </button>
       </div>
     </div>
   </div>
@@ -1082,6 +1349,7 @@ $photoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.
 <script src="assets/js/registration-photo-storage.js?v=<?= htmlspecialchars($registrationPhotoStorageVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="assets/js/photo-capture.js?v=<?= htmlspecialchars($photoCaptureVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script src="assets/js/registration-scripts.js?v=<?= htmlspecialchars($registrationScriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+<script src="assets/js/picker-bottom-sheet.js?v=<?= htmlspecialchars($pickerBottomSheetVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (function(){
   document.querySelectorAll('.gov-id-mask').forEach(function(el){

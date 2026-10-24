@@ -39,6 +39,7 @@ $memberOfflineInitVersion = (string) (@filemtime(__DIR__ . '/assets/js/registrat
 $memberPhotoStorageVersion = (string) (@filemtime(__DIR__ . '/assets/js/registration-photo-storage.js') ?: time());
 $memberPhotoCaptureVersion = (string) (@filemtime(__DIR__ . '/assets/js/photo-capture.js') ?: time());
 $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts.js') ?: time());
+$memberPickerVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bottom-sheet.js') ?: time());
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -165,15 +166,16 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
               <div class="col-xl-3 col-md-6"><label class="form-label required" for="last_name">Last Name</label><input type="text" class="form-control" id="last_name" required></div>
               <div class="col-xl-3 col-md-6">
                 <label class="form-label" for="extension_name">Extension Name</label>
-                <select class="form-select" id="extension_name">
-                  <option value="">None</option>
-                  <option>Jr.</option>
-                  <option>Sr.</option>
-                  <option>II</option>
-                  <option>III</option>
-                  <option>IV</option>
-                  <option>V</option>
-                </select>
+                <input type="text" class="form-control" id="extension_name" name="extension_name" list="member_extension_name_options" placeholder="None">
+                <datalist id="member_extension_name_options">
+                  <option value="None"></option>
+                  <option value="Jr."></option>
+                  <option value="Sr."></option>
+                  <option value="II"></option>
+                  <option value="III"></option>
+                  <option value="IV"></option>
+                  <option value="V"></option>
+                </datalist>
               </div>
             </div>
           </div>
@@ -183,88 +185,83 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
             <div class="row g-3">
               <div class="col-lg-3 col-md-6"><label class="form-label required" for="birthday">Birthday</label><input type="date" class="form-control" id="birthday" required></div>
               <div class="col-lg-2 col-md-4"><label class="form-label" for="age">Age</label><input type="number" class="form-control" id="age" readonly></div>
-              <div class="col-lg-2 col-md-4"><label class="form-label required" for="sex">Sex/Gender</label>
-                <select class="form-select" id="sex" required>
-                  <option value="">Select</option><option>Male</option><option>Female</option><option>Other</option>
-                </select>
+              <div class="col-lg-2 col-md-4">
+                <label class="form-label required" for="sex">Sex/Gender</label>
+                <input type="text" class="form-control" id="sex" name="sex" list="member_sex_options" placeholder="Select" required>
+                <datalist id="member_sex_options">
+                  <option value="Male"></option>
+                  <option value="Female"></option>
+                  <option value="Other"></option>
+                </datalist>
               </div>
-              <div class="col-lg-2 col-md-4"><label class="form-label required" for="civil_status">Civil Status</label>
-                <select class="form-select" id="civil_status" required>
-                  <option value="">Select</option>
-                  <option>Single</option><option>Married</option><option>Widowed</option><option>Separated</option>
-                </select>
+              <div class="col-lg-2 col-md-4">
+                <label class="form-label required" for="civil_status">Civil Status</label>
+                <input type="text" class="form-control" id="civil_status" name="civil_status" list="member_civil_status_options" placeholder="Select" required>
+                <datalist id="member_civil_status_options">
+                  <option value="Single"></option>
+                  <option value="Married"></option>
+                  <option value="Widowed"></option>
+                  <option value="Separated"></option>
+                </datalist>
               </div>
-              <div class="col-lg-3 col-md-12"><label class="form-label required" for="relation_to_head">Relationship to Head</label>
-                <select class="form-select" id="relation_to_head" required>
-                  <option value="">Select</option>
-                  <option>Head</option>
-                  <option>Spouse</option>
-                  <option>Father</option>
-                  <option>Mother</option>
-                  <option>Son</option>
-                  <option>Daughter</option>
-                  <option>Brother</option>
-                  <option>Sister</option>
-                  <option>Grandfather</option>
-                  <option>Grandmother</option>
-                  <option>Grandson</option>
-                  <option>Granddaughter</option>
-                  <option>In-law</option>
-                  <option>Other Relative</option>
-                  <option>Non-relative</option>
-                  <option>Other</option>
-                </select>
-              </div>
-              <div class="col-lg-3 col-md-6">
-                <label class="form-label" for="citizenship">Nationality/Citizenship</label>
-                <input type="text" class="form-control" id="citizenship" list="memberCitizenshipOptions" value="Filipino">
-                <datalist id="memberCitizenshipOptions">
-                  <option value="Filipino"></option>
-                  <option value="Dual Citizen"></option>
-                  <option value="Naturalized Filipino"></option>
-                  <option value="American"></option>
-                  <option value="Chinese"></option>
-                  <option value="Japanese"></option>
-                  <option value="Korean"></option>
-                  <option value="Indian"></option>
-                  <option value="Canadian"></option>
-                  <option value="Australian"></option>
-                  <option value="British"></option>
+              <div class="col-lg-3 col-md-12">
+                <label class="form-label required" for="relation_to_head">Relationship to Head</label>
+                <input type="text" class="form-control" id="relation_to_head" name="relation_to_head" list="member_relation_to_head_options" placeholder="Select" required>
+                <datalist id="member_relation_to_head_options">
+                  <option value="Head"></option>
+                  <option value="Spouse"></option>
+                  <option value="Father"></option>
+                  <option value="Mother"></option>
+                  <option value="Son"></option>
+                  <option value="Daughter"></option>
+                  <option value="Brother"></option>
+                  <option value="Sister"></option>
+                  <option value="Grandfather"></option>
+                  <option value="Grandmother"></option>
+                  <option value="Grandson"></option>
+                  <option value="Granddaughter"></option>
+                  <option value="In-law"></option>
+                  <option value="Other Relative"></option>
+                  <option value="Non-relative"></option>
                   <option value="Other"></option>
                 </datalist>
               </div>
               <div class="col-lg-3 col-md-6">
+                <label class="form-label" for="citizenship">Nationality/Citizenship</label>
+                <input type="text" class="form-control" id="citizenship" name="citizenship" value="Filipino" data-picker="none">
+              </div>
+              <div class="col-lg-3 col-md-6">
                 <label class="form-label" for="religion">Religion</label>
-                <select class="form-select" id="religion">
-                  <option value="">Select</option>
-                  <option>Roman Catholic</option>
-                  <option>Iglesia ni Cristo</option>
-                  <option>Islam</option>
-                  <option>Born Again Christian</option>
-                  <option>Protestant</option>
-                  <option>Seventh-day Adventist</option>
-                  <option>Jehovah's Witness</option>
-                  <option>Philippine Independent Church</option>
-                  <option>Buddhism</option>
-                  <option>Hinduism</option>
-                  <option>None</option>
-                  <option>Other</option>
-                </select>
+                <input type="text" class="form-control" id="religion" name="religion" list="member_religion_options" placeholder="Select">
+                <datalist id="member_religion_options">
+                  <option value="Roman Catholic"></option>
+                  <option value="Iglesia ni Cristo"></option>
+                  <option value="Islam"></option>
+                  <option value="Born Again Christian"></option>
+                  <option value="Protestant"></option>
+                  <option value="Seventh-day Adventist"></option>
+                  <option value="Jehovah's Witness"></option>
+                  <option value="Philippine Independent Church"></option>
+                  <option value="Buddhism"></option>
+                  <option value="Hinduism"></option>
+                  <option value="None"></option>
+                  <option value="Other"></option>
+                </datalist>
               </div>
               <div class="col-lg-2 col-md-4">
                 <label class="form-label" for="blood_type">Blood Type</label>
-                <select class="form-select" id="blood_type">
-                  <option value="">Select</option>
-                  <option>Unknown</option>
-                  <option>A+</option>
-                  <option>A-</option>
-                  <option>B+</option>
-                  <option>B-</option>
-                  <option>AB+</option>
-                  <option>AB-</option>
-                  <option>O+</option>
-                  <option>O-</option>
-                </select>
+                <input type="text" class="form-control" id="blood_type" name="blood_type" list="member_blood_type_options" placeholder="Select">
+                <datalist id="member_blood_type_options">
+                  <option value="Unknown"></option>
+                  <option value="A+"></option>
+                  <option value="A-"></option>
+                  <option value="B+"></option>
+                  <option value="B-"></option>
+                  <option value="AB+"></option>
+                  <option value="AB-"></option>
+                  <option value="O+"></option>
+                  <option value="O-"></option>
+                </datalist>
               </div>
               <div class="col-lg-2 col-md-4"><label class="form-label" for="height">Height (cm)</label><input type="number" class="form-control positive-num" id="height" min="0" step="any" placeholder="cm"></div>
               <div class="col-lg-2 col-md-4"><label class="form-label" for="weight">Weight (kg)</label><input type="number" class="form-control positive-num" id="weight" min="0" step="any" placeholder="kg"></div>
@@ -286,17 +283,18 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
               </div>
             </div>
             <div class="col-md-4"><label class="form-label required" for="address">Complete Address</label><input type="text" class="form-control" id="address" required></div>
-            <div class="col-md-4"><label class="form-label required" for="zone">Zone</label>
-              <select class="form-select" id="zone" required>
-                <option value="">Select</option>
-                <option>Zone 1</option>
-                <option>Zone 2</option>
-                <option>Zone 3</option>
-                <option>Zone 4</option>
-                <option>Zone 5</option>
-                <option>Zone 6</option>
-                <option>Zone 7</option>
-              </select>
+            <div class="col-md-4">
+              <label class="form-label required" for="zone">Zone</label>
+              <input type="text" class="form-control" id="zone" name="zone" list="member_zone_options" placeholder="Select" required>
+              <datalist id="member_zone_options">
+                <option value="Zone 1"></option>
+                <option value="Zone 2"></option>
+                <option value="Zone 3"></option>
+                <option value="Zone 4"></option>
+                <option value="Zone 5"></option>
+                <option value="Zone 6"></option>
+                <option value="Zone 7"></option>
+              </datalist>
             </div>
             <div class="col-md-4"><label class="form-label" for="barangay">Barangay</label><input type="text" class="form-control" id="barangay"></div>
             <div class="col-md-4"><label class="form-label" for="city">City/Municipality</label><input type="text" class="form-control" id="city"></div>
@@ -310,26 +308,57 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
         <div class="card-header section-header">C. Education</div>
         <div class="card-body">
           <div class="row g-3">
-            <div class="col-md-4"><label class="form-label required" for="education">Educational Attainment</label>
-              <select class="form-select" id="education" required>
-                <option value="">Select</option>
-                <option>No Formal Education</option>
-                <option>Elementary</option>
-                <option>Junior High School</option>
-                <option>Senior High School</option>
-                <option>Vocational/Technical</option>
-                <option>College</option>
-                <option>Postgraduate</option>
-              </select>
+            <div class="col-md-4">
+              <label class="form-label required" for="education">Educational Attainment</label>
+              <input type="text" class="form-control" name="education" id="education" list="member_education_options" placeholder="Select" required>
+              <datalist id="member_education_options">
+                <option value="No Formal Education"></option>
+                <option value="Elementary"></option>
+                <option value="Junior High School"></option>
+                <option value="Senior High School"></option>
+                <option value="Vocational/Technical"></option>
+                <option value="College"></option>
+                <option value="Postgraduate"></option>
+              </datalist>
             </div>
             <div class="col-md-4 member-education-subfield"><label class="form-label" for="degree">Degree/Course</label><input type="text" class="form-control" id="degree"></div>
             <div class="col-md-4 member-education-subfield"><label class="form-label" for="school_name">School Name</label><input type="text" class="form-control" id="school_name"></div>
-            <div class="col-md-3 member-education-subfield"><label class="form-label" for="school_type">School Type</label>
-              <select class="form-select" id="school_type"><option value="">N/A</option><option>Private</option><option selected>Public</option></select>
+            <div class="col-md-3 member-education-subfield">
+              <label class="form-label" for="school_type">School Type</label>
+              <input type="text" class="form-control" id="school_type" name="school_type" list="member_school_type_options" value="Public" placeholder="Select">
+              <datalist id="member_school_type_options">
+                <option value="Public"></option>
+                <option value="Private"></option>
+                <option value="N/A"></option>
+              </datalist>
             </div>
-            <div class="col-md-3 member-education-subfield"><label class="form-label" for="dropout">Drop Out?</label><select class="form-select" id="dropout"><option value="">N/A</option><option selected>No</option><option>Yes</option></select></div>
-            <div class="col-md-3 member-education-subfield"><label class="form-label" for="osy">Out of School Youth?</label><select class="form-select" id="osy"><option value="">N/A</option><option selected>No</option><option>Yes</option></select></div>
-            <div class="col-md-3 member-education-subfield"><label class="form-label" for="currently_studying">Currently Studying?</label><select class="form-select" id="currently_studying"><option value="">N/A</option><option selected>No</option><option>Yes</option></select></div>
+            <div class="col-md-3 member-education-subfield">
+              <label class="form-label" for="dropout">Drop Out?</label>
+              <input type="text" class="form-control" id="dropout" name="dropout" list="member_dropout_options" value="No" placeholder="Select">
+              <datalist id="member_dropout_options">
+                <option value="No"></option>
+                <option value="Yes"></option>
+                <option value="N/A"></option>
+              </datalist>
+            </div>
+            <div class="col-md-3 member-education-subfield">
+              <label class="form-label" for="osy">Out of School Youth?</label>
+              <input type="text" class="form-control" id="osy" name="osy" list="member_osy_options" value="No" placeholder="Select">
+              <datalist id="member_osy_options">
+                <option value="No"></option>
+                <option value="Yes"></option>
+                <option value="N/A"></option>
+              </datalist>
+            </div>
+            <div class="col-md-3 member-education-subfield">
+              <label class="form-label" for="currently_studying">Currently Studying?</label>
+              <input type="text" class="form-control" id="currently_studying" name="currently_studying" list="member_studying_options" value="No" placeholder="Select">
+              <datalist id="member_studying_options">
+                <option value="No"></option>
+                <option value="Yes"></option>
+                <option value="N/A"></option>
+              </datalist>
+            </div>
           </div>
         </div>
       </div>
@@ -359,34 +388,42 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
                 <option value="Student"></option>
                 <option value="Retired"></option>
                 <option value="Unemployed"></option>
+                <option value="Not Applicable"></option>
                 <option value="Other"></option>
               </datalist>
             </div>
-            <div class="col-md-3"><label class="form-label required" for="employment_status">Employment Status</label>
-              <select class="form-select" id="employment_status" required>
-                <option>Employed</option>
-                <option>Unemployed</option>
-                <option>Self-employed</option>
-                <option>Student</option>
-                <option>Homemaker</option>
-                <option>Retired</option>
-                <option>Seasonal Worker</option>
-                <option>Unable to Work</option>
-              </select>
+            <div class="col-md-3">
+              <label class="form-label required" for="employment_status">Employment Status</label>
+              <input type="text" class="form-control" id="employment_status" list="memberEmploymentStatusOptions" placeholder="Select" required>
+              <datalist id="memberEmploymentStatusOptions">
+                <option value="Employed"></option>
+                <option value="Unemployed"></option>
+                <option value="Self-employed"></option>
+                <option value="Student"></option>
+                <option value="Homemaker"></option>
+                <option value="Retired"></option>
+                <option value="Seasonal Worker"></option>
+                <option value="Unable to Work"></option>
+                <option value="Not Applicable"></option>
+                <option value="Other"></option>
+              </datalist>
             </div>
-            <div class="col-md-3"><label class="form-label required" for="work_type">Type of Work</label>
-              <select class="form-select" id="work_type" required>
-                <option>Government</option>
-                <option>Private</option>
-                <option>Self-employed</option>
-                <option>Freelance</option>
-                <option>Contractual</option>
-                <option>Seasonal</option>
-                <option>Agricultural</option>
-                <option>Informal Sector</option>
-                <option>Overseas Filipino Worker (OFW)</option>
-                <option>Not Applicable</option>
-              </select>
+            <div class="col-md-3">
+              <label class="form-label required" for="work_type">Type of Work</label>
+              <input type="text" class="form-control" id="work_type" list="memberWorkTypeOptions" placeholder="Select" required>
+              <datalist id="memberWorkTypeOptions">
+                <option value="Government"></option>
+                <option value="Private"></option>
+                <option value="Self-employed"></option>
+                <option value="Freelance"></option>
+                <option value="Contractual"></option>
+                <option value="Seasonal"></option>
+                <option value="Agricultural"></option>
+                <option value="Informal Sector"></option>
+                <option value="Overseas Filipino Worker (OFW)"></option>
+                <option value="Not Applicable"></option>
+                <option value="Other"></option>
+              </datalist>
             </div>
             <div class="col-md-3"><label class="form-label" for="monthly_income">Monthly Income</label><input type="text" class="form-control" id="monthly_income" placeholder="optional"></div>
           </div>
@@ -398,12 +435,31 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
         <div class="card-header section-header d-flex justify-content-between align-items-center">E. Social Welfare <span class="badge rounded-pill bg-light text-muted fw-normal">Optional</span></div>
         <div class="card-body">
           <div class="row row-cols-1 row-cols-sm-2 row-cols-md-3 row-cols-lg-5 g-3">
-            <div class="col"><label class="form-label" for="four_ps">4Ps Member?</label><select class="form-select" id="four_ps"><option>No</option><option>Yes</option></select></div>
-            <div class="col"><label class="form-label" for="senior">Senior Citizen?</label><select class="form-select" id="senior"><option>No</option><option>Yes</option></select></div>
-            <div class="col"><label class="form-label" for="solo_parent">Solo Parent?</label><select class="form-select" id="solo_parent"><option>No</option><option>Yes</option></select></div>
-            <div class="col"><label class="form-label" for="pwd">PWD?</label><select class="form-select" id="pwd"><option>No</option><option>Yes</option></select></div>
-            <div class="col"><label class="form-label" for="ip">Indigenous People (IP)?</label><select class="form-select" id="ip"><option>No</option><option>Yes</option></select></div>
+            <div class="col">
+              <label class="form-label" for="four_ps">4Ps Member?</label>
+              <input type="text" class="form-control" id="four_ps" name="four_ps" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
+            <div class="col">
+              <label class="form-label" for="senior">Senior Citizen?</label>
+              <input type="text" class="form-control" id="senior" name="senior" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
+            <div class="col">
+              <label class="form-label" for="solo_parent">Solo Parent?</label>
+              <input type="text" class="form-control" id="solo_parent" name="solo_parent" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
+            <div class="col">
+              <label class="form-label" for="pwd">PWD?</label>
+              <input type="text" class="form-control" id="pwd" name="pwd" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
+            <div class="col">
+              <label class="form-label" for="ip">Indigenous People (IP)?</label>
+              <input type="text" class="form-control" id="ip" name="ip" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
           </div>
+          <datalist id="member_social_yes_no_options">
+            <option value="No"></option>
+            <option value="Yes"></option>
+          </datalist>
         </div>
       </div>
 
@@ -412,7 +468,10 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
         <div class="card-header section-header d-flex justify-content-between align-items-center">F. Voter Information <span class="badge rounded-pill bg-light text-muted fw-normal">Optional</span></div>
         <div class="card-body">
           <div class="row g-3">
-            <div class="col-md-6"><label class="form-label" for="voter">Registered Voter?</label><select class="form-select" id="voter"><option>No</option><option>Yes</option></select></div>
+            <div class="col-md-6">
+              <label class="form-label" for="voter">Registered Voter?</label>
+              <input type="text" class="form-control" id="voter" name="voter" list="member_social_yes_no_options" value="No" placeholder="Select">
+            </div>
             <div class="col-md-6"><label class="form-label" for="precinct">Precinct Number</label><input type="text" class="form-control" id="precinct"></div>
           </div>
         </div>
@@ -444,6 +503,22 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
     </form>
   </div>
 
+  <!-- Duplicate Member Warning Modal -->
+  <div class="modal fade" id="duplicateMemberModal" tabindex="-1" aria-labelledby="duplicateMemberModalTitle" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content modern-modal text-center p-4">
+        <div class="modal-icon mb-3">
+          <i class="bi bi-exclamation-circle-fill fs-1 text-warning"></i>
+        </div>
+        <h5 class="modal-title mb-2 fw-bold" id="duplicateMemberModalTitle">Duplicate Member Detected</h5>
+        <p class="text-muted mb-4" id="duplicateMemberModalMessage">A household member with this name already exists in this household.</p>
+        <div class="d-flex justify-content-center gap-2">
+          <button type="button" class="btn btn-primary px-4 btn-modern" data-bs-dismiss="modal">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <footer class="footer page-footer py-3 text-center mt-4">
     <div class="page-wrap">
       <p class="mb-1 fw-semibold"><?= htmlspecialchars(auth_footer_system_name(), ENT_QUOTES, 'UTF-8') ?></p>
@@ -457,6 +532,7 @@ $memberScriptVersion = (string) (@filemtime(__DIR__ . '/assets/js/member-scripts
   <script src="assets/js/registration-photo-storage.js?v=<?= htmlspecialchars($memberPhotoStorageVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
   <script src="assets/js/photo-capture.js?v=<?= htmlspecialchars($memberPhotoCaptureVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
   <script src="assets/js/member-scripts.js?v=<?= htmlspecialchars($memberScriptVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
+  <script src="assets/js/picker-bottom-sheet.js?v=<?= htmlspecialchars($memberPickerVersion, ENT_QUOTES, 'UTF-8') ?>"></script>
 <script>
 (function(){
   document.querySelectorAll('.gov-id-mask').forEach(function(el){
