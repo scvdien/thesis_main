@@ -2584,7 +2584,7 @@ function renderRbiFormCWithFpdf(array $report, array $profile): string
     $pdf->SetXY($rightX, $signatureY);
     $pdf->Cell($columnWidth, 4.5, 'Approved by:', 0, 1, 'L');
 
-    $lineY = $signatureY + 18.0;
+    $lineY = $signatureY + 19.0;
     $pdf->SetDrawColor(0, 0, 0);
     $pdf->SetLineWidth(0.3);
     $pdf->Line($leftX, $lineY, $leftX + $columnWidth, $lineY);
@@ -2592,21 +2592,21 @@ function renderRbiFormCWithFpdf(array $report, array $profile): string
 
     $pdf->SetFont('Arial', 'B', 11);
     $pdf->SetTextColor(0, 0, 0);
-    $pdf->SetXY($leftX, $lineY + 1.2);
+    $pdf->SetXY($leftX, $lineY - 5.0);
     $pdf->Cell($columnWidth, 4.5, toPdfText(strtoupper($footer['secretary'] ?: 'BARANGAY SECRETARY')), 0, 0, 'C');
-    $pdf->SetXY($rightX, $lineY + 1.2);
+    $pdf->SetXY($rightX, $lineY - 5.0);
     $pdf->Cell($columnWidth, 4.5, toPdfText(strtoupper($footer['captain'] ?: 'PUNONG BARANGAY')), 0, 1, 'C');
 
     $pdf->SetFont('Arial', '', 9.5);
     $pdf->SetTextColor(0, 0, 0);
-    $pdf->SetXY($leftX, $lineY + 5.8);
+    $pdf->SetXY($leftX, $lineY + 1.2);
     $pdf->Cell($columnWidth, 4.0, 'Barangay Secretary', 0, 0, 'C');
-    $pdf->SetXY($rightX, $lineY + 5.8);
+    $pdf->SetXY($rightX, $lineY + 1.2);
     $pdf->Cell($columnWidth, 4.0, 'Punong Barangay', 0, 1, 'C');
 
-    $pdf->SetXY($leftX, $lineY + 10.0);
+    $pdf->SetXY($leftX, $lineY + 5.4);
     $pdf->Cell($columnWidth, 3.8, '(Signature over Printed Name)', 0, 0, 'C');
-    $pdf->SetXY($rightX, $lineY + 10.0);
+    $pdf->SetXY($rightX, $lineY + 5.4);
     $pdf->Cell($columnWidth, 3.8, '(Signature over Printed Name)', 0, 1, 'C');
 
     // Page 2 Footer
@@ -2822,6 +2822,8 @@ function outputRbiFormCSpreadsheet(
     $sheet->setCellValue("A{$row}", strtoupper($footer['secretary']));
     $sheet->mergeCells("A{$row}:B{$row}");
     $sheet->setCellValue("D{$row}", strtoupper($footer['captain']));
+    $sheet->getStyle("A{$row}:B{$row}")->getBorders()->getBottom()->setBorderStyle($borderClass::BORDER_THIN);
+    $sheet->getStyle("D{$row}:E{$row}")->getBorders()->getBottom()->setBorderStyle($borderClass::BORDER_THIN);
     $sheet->mergeCells("D{$row}:E{$row}");
     $sheet->getStyle("A{$row}:E{$row}")->getFont()->setBold(true);
     $sheet->getStyle("A{$row}:E{$row}")->getAlignment()->setHorizontal($alignmentClass::HORIZONTAL_CENTER);
