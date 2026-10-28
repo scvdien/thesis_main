@@ -465,20 +465,39 @@ footer.footer {
   font-family:'Sora', sans-serif;
   font-weight:600;
 }
+#reportModal .modal-dialog {
+  max-width: 440px;
+}
+
 #reportModal .modal-content {
-  border: 1px solid rgba(226, 232, 240, 0.85);
-  border-radius: 20px;
-  box-shadow: 0 20px 40px -12px rgba(15, 23, 42, 0.16), 0 0 1px rgba(15, 23, 42, 0.08);
+  padding: 0 !important;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  box-shadow: 0 20px 45px -12px rgba(15, 23, 42, 0.18), 0 4px 12px rgba(15, 23, 42, 0.06);
   overflow: hidden;
   background: #ffffff;
 }
 
 #reportModal .report-modal-header {
-  padding: 22px 24px 16px 24px;
+  padding: 20px 24px 16px 24px;
   border-bottom: 1px solid #f1f5f9;
   display: flex;
   align-items: center;
   justify-content: space-between;
+}
+
+#reportModal .report-modal-header .btn-close {
+  width: 28px;
+  height: 28px;
+  padding: 6px;
+  border-radius: 8px;
+  opacity: 0.55;
+  transition: opacity 0.16s ease, background-color 0.16s ease;
+}
+
+#reportModal .report-modal-header .btn-close:hover {
+  opacity: 0.9;
+  background-color: #f1f5f9;
 }
 
 .report-modal-title-group {
@@ -488,20 +507,21 @@ footer.footer {
 }
 
 .report-modal-icon-badge {
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: #eff6ff;
+  width: 42px;
+  height: 42px;
+  border-radius: 11px;
+  background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%);
+  border: 1px solid #bfdbfe;
   color: #2563eb;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 1.2rem;
+  font-size: 1.15rem;
   flex-shrink: 0;
 }
 
 .report-modal-heading {
-  font-size: 1.05rem;
+  font-size: 1.02rem;
   font-weight: 700;
   color: #0f172a;
   margin: 0;
@@ -509,36 +529,36 @@ footer.footer {
 }
 
 .report-modal-subheading {
-  font-size: 0.75rem;
+  font-size: 0.76rem;
   color: #64748b;
-  margin: 0;
+  margin: 2px 0 0 0;
 }
 
 #reportModal .modal-body {
-  padding: 18px 24px 12px 24px;
+  padding: 20px 24px 16px 24px;
 }
 
 /* Detail Card Container */
 .report-detail-card {
   background: #f8fafc;
   border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 14px 18px;
+  border-radius: 12px;
+  padding: 4px 16px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
 }
 
 .report-detail-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  font-size: 0.88rem;
+  font-size: 0.86rem;
+  padding: 11px 0;
 }
 
 .report-detail-row:not(:first-child) {
-  padding-top: 9px;
-  border-top: 1px solid rgba(226, 232, 240, 0.85);
+  border-top: 1px solid #e2e8f0;
 }
 
 .report-detail-label {
@@ -547,7 +567,7 @@ footer.footer {
 }
 
 .report-detail-value {
-  color: #1e293b;
+  color: #0f172a;
   font-weight: 600;
   text-align: right;
 }
@@ -555,29 +575,31 @@ footer.footer {
 .report-id-badge {
   display: inline-flex;
   align-items: center;
-  padding: 2.5px 10px;
+  padding: 3px 10px;
   border-radius: 6px;
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
-  letter-spacing: 0.02em;
-  background: #e0f2fe;
-  color: #0369a1;
-  border: 1px solid #bae6fd;
+  letter-spacing: 0.025em;
+  background: #eff6ff;
+  color: #1d4ed8;
+  border: 1px solid #bfdbfe;
 }
 
 /* Modal Actions Layout */
 #reportModal .report-modal-footer {
-  padding: 6px 24px 22px 24px;
+  padding: 0 24px 20px 24px;
+  border-top: none;
+  margin: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 14px;
   width: 100%;
 }
 
 .report-action-buttons-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: 12px;
+  gap: 10px;
   width: 100%;
 }
 
@@ -587,53 +609,69 @@ footer.footer {
   justify-content: center;
   gap: 8px;
   padding: 10px 16px;
-  border-radius: 12px;
-  font-size: 0.88rem;
+  border-radius: 10px;
+  font-size: 0.86rem;
   font-weight: 600;
-  transition: all 0.18s ease;
+  transition: all 0.16s ease;
   min-width: 0;
-  height: 44px;
+  height: 42px;
 }
 
-/* PDF Button (Dark Slate / Deep Navy, Solid, Sharp) */
+/* PDF Button (Solid Dark Slate, Crisp & Balanced) */
 .btn-report-pdf {
   background: #0f172a !important;
   border: 1px solid #0f172a !important;
   color: #ffffff !important;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.12);
 }
 .btn-report-pdf i {
   color: #f87171 !important;
+  font-size: 0.95rem;
 }
 .btn-report-pdf:hover {
   background: #1e293b !important;
   border-color: #1e293b !important;
   transform: translateY(-1px);
-  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.18);
+  box-shadow: 0 4px 10px rgba(15, 23, 42, 0.16);
 }
 
-/* Excel Button (Soft Emerald Green Tint - Banayad sa mata) */
+/* Excel Button (Crisp Elevated White Surface + Emerald Accent) */
 .btn-report-excel {
-  background: #ecfdf5 !important;
-  border: 1px solid #a7f3d0 !important;
-  color: #047857 !important;
+  background: #ffffff !important;
+  border: 1px solid #cbd5e1 !important;
+  color: #0f172a !important;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05);
 }
 .btn-report-excel i {
-  color: #059669 !important;
+  color: #16a34a !important;
+  font-size: 0.95rem;
 }
 .btn-report-excel:hover {
-  background: #d1fae5 !important;
-  border-color: #6ee7b7 !important;
+  background: #f0fdf4 !important;
+  border-color: #86efac !important;
   color: #065f46 !important;
   transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(22, 163, 74, 0.10);
+}
+
+.report-modal-delete-bar {
+  width: 100%;
+  padding-top: 12px;
+  border-top: 1px solid #f1f5f9;
+  display: flex;
+  justify-content: center;
+}
+
+.report-modal-delete-bar:has(.d-none) {
+  display: none;
 }
 
 /* Delete Button (Discreet, safe, quiet text button) */
 .btn-report-delete-link {
   background: transparent !important;
   border: none !important;
-  color: #94a3b8 !important;
-  font-size: 0.78rem !important;
+  color: #64748b !important;
+  font-size: 0.8rem !important;
   font-weight: 500 !important;
   padding: 6px 14px !important;
   border-radius: 8px !important;
@@ -641,9 +679,9 @@ footer.footer {
   align-items: center !important;
   justify-content: center !important;
   gap: 6px !important;
-  transition: color 0.18s ease, background-color 0.18s ease !important;
+  transition: color 0.16s ease, background-color 0.16s ease !important;
   cursor: pointer !important;
-  margin: 2px auto 0 auto !important;
+  margin: 0 auto !important;
   box-shadow: none !important;
 }
 .btn-report-delete-link i {

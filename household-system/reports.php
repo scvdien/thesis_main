@@ -189,11 +189,13 @@ if ($brandSidebarLabel === '') {
         </div>
         <div class="modal-footer report-modal-footer">
           <div class="report-action-buttons-grid">
-            <button class="btn btn-report-pdf" id="reportModalDownload"><i class="bi bi-file-earmark-pdf"></i> Generate PDF</button>
-            <button class="btn btn-report-excel" id="reportModalPrint"><i class="bi bi-file-earmark-excel"></i> Generate Excel</button>
+            <button class="btn btn-report-pdf" id="reportModalDownload"><i class="bi bi-file-earmark-pdf-fill"></i> Generate PDF</button>
+            <button class="btn btn-report-excel" id="reportModalPrint"><i class="bi bi-file-earmark-excel-fill"></i> Generate Excel</button>
           </div>
 <?php if ($isAdminRole): ?>
-          <button type="button" class="btn btn-report-delete-link" id="reportModalDelete"><i class="bi bi-trash"></i> Delete this report</button>
+          <div class="report-modal-delete-bar">
+            <button type="button" class="btn btn-report-delete-link" id="reportModalDelete"><i class="bi bi-trash3"></i> Delete this report</button>
+          </div>
 <?php endif; ?>
         </div>
       </div>
