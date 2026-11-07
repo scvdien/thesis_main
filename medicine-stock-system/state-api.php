@@ -1560,11 +1560,28 @@ function mss_state_replace_movements(PDO $pdo, array $rows, array $actor): void
     }
 }
 
-function mss_state_refresh_resident_dispensing_summaries(PDO $pdo): void
+function mss_state_refresh_resident_dispensing_summaries(PDO $pdo, ?array $targetIds = null): void
 {
-    $residents = $pdo->query(
-        'SELECT `id`, `resident_id`, `full_name` FROM `mss_resident_accounts` FOR UPDATE'
-    )->fetchAll(PDO::FETCH_ASSOC);
+    $whereClause = '';
+    $params = [];
+    if (is_array($targetIds)) {
+        $cleanTargetIds = array_values(array_filter(array_map('strval', $targetIds)));
+        if ($cleanTargetIds === []) {
+            return;
+        }
+        $placeholders = implode(',', array_fill(0, count($cleanTargetIds), '?'));
+        $whereClause = " WHERE `id` IN ($placeholders)";
+        $params = $cleanTargetIds;
+    }
+
+    $stmt = $pdo->prepare(
+        "SELECT `id`, `resident_id`, `full_name` FROM `mss_resident_accounts`$whereClause FOR UPDATE"
+    );
+    $stmt->execute($params);
+    $residents = $stmt->fetchAll(PDO::FETCH_ASSOC);
+    if ($residents === []) {
+        return;
+    }
     $movements = $pdo->query(
         "SELECT `recipient_id`, `recipient_name`, `medicine_name`, `created_at`
          FROM `mss_inventory_movements`
@@ -1648,12 +1665,14 @@ function mss_state_replace_residents(PDO $pdo, array $rows, ?array $actor = null
                 `address` = VALUES(`address`),
                 `source` = VALUES(`source`)'
         );
+        $savedIds = [];
         foreach ($rows as $row) {
             if (!is_array($row)) {
                 continue;
             }
+            $targetId = mss_state_text($row['id'] ?? '') ?: mss_state_uid('resident');
             $stmt->execute([
-                ':id' => mss_state_text($row['id'] ?? '') ?: mss_state_uid('resident'),
+                ':id' => $targetId,
                 ':resident_id' => mss_state_text($row['residentId'] ?? $row['resident_id'] ?? ''),
                 ':household_id' => mss_state_text($row['householdId'] ?? $row['household_id'] ?? ''),
                 ':full_name' => mss_state_text($row['fullName'] ?? $row['full_name'] ?? ''),
@@ -1664,8 +1683,9 @@ function mss_state_replace_residents(PDO $pdo, array $rows, ?array $actor = null
                 ':address' => mss_state_text($row['address'] ?? ''),
                 ':source' => mss_state_text($row['source'] ?? 'medicine-system') ?: 'medicine-system',
             ]);
+            $savedIds[] = $targetId;
         }
-        mss_state_refresh_resident_dispensing_summaries($pdo);
+        mss_state_refresh_resident_dispensing_summaries($pdo, $savedIds);
         return;
     }
 

@@ -720,6 +720,21 @@ $passwordToggleJsVersion = (string) @filemtime(__DIR__ . '/assets/js/password-to
     </div>
   </div>
 
+  <div class="modal fade" id="residentRecordExistsModal" tabindex="-1" aria-labelledby="residentRecordExistsModalTitle" aria-describedby="residentRecordExistsModalMessage" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+      <div class="modal-content notification-confirm-modal text-center p-4">
+        <div class="notification-confirm-modal__icon mb-3 text-warning" aria-hidden="true">
+          <i class="bi bi-exclamation-triangle fs-1"></i>
+        </div>
+        <h5 class="modal-title mb-2" id="residentRecordExistsModalTitle">Record Already Exists</h5>
+        <div class="mb-3 text-muted" id="residentRecordExistsModalMessage">A patient record with this name already exists. Please search for this patient to proceed.</div>
+        <div class="d-flex justify-content-center">
+          <button type="button" class="btn btn-secondary btn-modern px-4" id="closeResidentRecordExistsModalBtn" data-bs-dismiss="modal">OK</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="modal fade" id="residentSummaryModal" tabindex="-1" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered modal-lg">
       <div class="modal-content staff-resident-modal">

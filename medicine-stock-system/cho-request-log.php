@@ -85,7 +85,7 @@ $systemNotificationsJsVersion = (string) @filemtime(__DIR__ . '/assets/js/system
                       type="search"
                       id="requestSearch"
                       class="form-control"
-                      placeholder="Search request number, medicine, or source"
+                      placeholder="Search request number or medicine"
                       autocomplete="off"
                     >
                   </label>

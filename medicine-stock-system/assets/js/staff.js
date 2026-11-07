@@ -83,6 +83,9 @@
     residentCabarianCount: byId("residentCabarianCount"),
     residentCabarianResults: byId("residentCabarianResults"),
     residentSummaryModal: byId("residentSummaryModal"),
+    residentRecordExistsModal: byId("residentRecordExistsModal"),
+    residentRecordExistsModalMessage: byId("residentRecordExistsModalMessage"),
+    closeResidentRecordExistsModalBtn: byId("closeResidentRecordExistsModalBtn"),
     selectedResidentCard: byId("selectedResidentCard"),
     selectedResidentName: byId("selectedResidentName"),
     selectedResidentMeta: byId("selectedResidentMeta"),
@@ -191,7 +194,9 @@
     ? new window.bootstrap.Modal(staffNotificationRemoveModalElement)
     : null;
   const residentFormModal = refs.residentFormModal && window.bootstrap ? new window.bootstrap.Modal(refs.residentFormModal) : null;
+  const residentRecordExistsModal = refs.residentRecordExistsModal && window.bootstrap ? new window.bootstrap.Modal(refs.residentRecordExistsModal) : null;
   const residentSummaryModal = refs.residentSummaryModal && window.bootstrap ? new window.bootstrap.Modal(refs.residentSummaryModal) : null;
+  let suppressResidentModalDashboardRedirect = false;
 
   if (refs.year) refs.year.textContent = String(new Date().getFullYear());
 
@@ -831,7 +836,7 @@
     nextItems[targetIndex] = normalizeNotification(draft);
     state.notifications = nextItems;
     if (persist) {
-      void persistStaffState({ showSyncError: false });
+      void persistStaffState({ showSyncError: false, collections: ["notifications", "notificationReadState", "notificationResolvedState"] });
     }
     return nextItems[targetIndex];
   };
@@ -864,7 +869,7 @@
       notificationResolvedState: state.notificationResolvedState
     });
     dispatchStaffNotificationStateUpdate();
-    void persistStaffState({ showSyncError: false });
+    void persistStaffState({ showSyncError: false, collections: ["notificationReadState", "notificationResolvedState"] });
     return state.notifications.find((entry) => text(entry.id) === text(updated.id)) || updated;
   };
 
@@ -1649,14 +1654,27 @@
     saveState();
   };
 
-  const persistStaffState = async ({ showSyncError = true } = {}) => {
+  const persistStaffState = async ({ showSyncError = true, collections = null } = {}) => {
     saveState();
     syncNotificationRuntimeCache({
       notificationReadState: state.notificationReadState,
       notificationResolvedState: state.notificationResolvedState
     });
     const requestId = ++lastQueuedStaffPersistId;
-    const snapshot = createStaffPersistSnapshot();
+    const fullSnapshot = createStaffPersistSnapshot();
+    let snapshot = fullSnapshot;
+
+    if (Array.isArray(collections) && collections.length > 0) {
+      snapshot = {};
+      collections.forEach((key) => {
+        if (key in fullSnapshot) {
+          snapshot[key] = fullSnapshot[key];
+        }
+      });
+      if (snapshot.inventory && fullSnapshot.inventoryExpectedVersions) {
+        snapshot.inventoryExpectedVersions = fullSnapshot.inventoryExpectedVersions;
+      }
+    }
 
     staffPersistQueue = staffPersistQueue
       .catch(() => null)
@@ -4081,6 +4099,28 @@
     }).join("");
   };
 
+  const showResidentRecordExistsModal = (existing) => {
+    suppressResidentModalDashboardRedirect = true;
+    if (refs.residentFormModal && window.bootstrap) {
+      const formModalInst = (window.bootstrap.Modal.getOrCreateInstance ? window.bootstrap.Modal.getOrCreateInstance(refs.residentFormModal) : window.bootstrap.Modal.getInstance(refs.residentFormModal)) || residentFormModal;
+      formModalInst?.hide();
+    }
+
+    
+
+    if (refs.residentRecordExistsModalMessage && existing) {
+      const idInfo = existing.residentId ? ` (${esc(existing.residentId)})` : "";
+      refs.residentRecordExistsModalMessage.innerHTML = `
+        A patient record for <strong>${esc(existing.fullName)}</strong>${idInfo} already exists.<br>Please select this patient from the search bar.
+      `;
+    }
+
+    if (refs.residentRecordExistsModal && window.bootstrap) {
+      const existsModalInst = (window.bootstrap.Modal.getOrCreateInstance ? window.bootstrap.Modal.getOrCreateInstance(refs.residentRecordExistsModal) : window.bootstrap.Modal.getInstance(refs.residentRecordExistsModal)) || residentRecordExistsModal;
+      existsModalInst?.show();
+    }
+  };
+
   const createResidentAccount = () => {
     const fullName = text(refs.quickResidentName?.value);
     const barangay = text(refs.quickResidentBarangay?.value);
@@ -4089,6 +4129,18 @@
 
     if (!fullName || !barangay || !zone) {
       showNotice("Complete the resident name, barangay, and zone to save the account.", "danger");
+      return null;
+    }
+
+    const existing = findMatchingResidentAccount({ fullName, barangay })
+      || state.residentAccounts.find((r) =>
+        text(r.fullName).trim().toLowerCase() === fullName.toLowerCase()
+        && (!barangay || text(r.barangay).trim().toLowerCase() === barangay.toLowerCase())
+      )
+      || state.residentAccounts.find((r) => text(r.fullName).trim().toLowerCase() === fullName.toLowerCase());
+
+    if (existing) {
+      showResidentRecordExistsModal(existing);
       return null;
     }
 
@@ -4104,11 +4156,12 @@
     });
 
     mergeResidentAccounts([resident]);
+    const targetResident = findMatchingResidentAccount(resident) || resident;
     clearResidentForm();
     renderResidentSearchResults();
     renderCabarianResidentResults();
-    setSelectedResident(resident);
-    return resident;
+    setSelectedResident(targetResident);
+    return targetResident;
   };
 
   const addHouseholdResidentAsPatient = async (resident) => {
@@ -4127,21 +4180,23 @@
 
     if (changed) {
       saveState();
-      void persistStaffState({ showSyncError: false });
+      void persistStaffState({ showSyncError: false, collections: ["residentAccounts"] });
     }
 
     return selectedResident;
   };
 
-  const handleResidentFormSubmit = async (event) => {
+  const handleResidentFormSubmit = (event) => {
     event.preventDefault();
     const snapshot = createStaffStateSnapshot();
     const resident = createResidentAccount();
     if (!resident) return;
 
-    try {
-      await persistStaffState();
-    } catch (error) {
+    showNotice(`${resident.fullName} was added to resident accounts.`);
+    openSection("dispense-medicine");
+    window.setTimeout(() => refs.dispenseMedicineSearch?.focus(), 150);
+
+    void persistStaffState({ showSyncError: false, collections: ["residentAccounts"] }).catch((error) => {
       restoreStaffStateSnapshot(snapshot);
       renderResidentSearchResults();
       renderPatientProfiles();
@@ -4151,11 +4206,7 @@
       renderMedicineOptions();
       renderHistory();
       showNotice(error.message || "Unable to save the resident account right now.", "danger");
-      return;
-    }
-
-    showNotice(`${resident.fullName} was added to resident accounts.`);
-    openSection("dispense-medicine");
+    });
   };
 
   const handleDispenseSubmit = async (event) => {
@@ -4535,7 +4586,7 @@
     });
 
     try {
-      await persistStaffState();
+      await persistStaffState({ collections: ["users", "logs"] });
     } catch (error) {
       restoreStaffStateSnapshot(snapshot);
       setSettingsNotice(error instanceof Error ? error.message : "Unable to save staff settings right now. Please try again.", "danger");
@@ -4702,8 +4753,17 @@
     setResidentFormMode("cabarian");
     clearResidentForm();
     renderCabarianResidentResults();
-    if (!state.selectedResidentId && state.activeSectionId === "dispense-medicine") {
+    if (!suppressResidentModalDashboardRedirect && !state.selectedResidentId && state.activeSectionId === "dispense-medicine") {
       openSection("staff-dashboard");
+    }
+    suppressResidentModalDashboardRedirect = false;
+  });
+
+  refs.residentRecordExistsModal?.addEventListener("hidden.bs.modal", () => {
+    if (state.activeSectionId === "dispense-medicine") {
+      refs.dispenseResidentSearch?.focus();
+    } else {
+      refs.residentSearchInput?.focus();
     }
   });
 
@@ -5204,7 +5264,7 @@
     const legacyHouseholdAccountsChanged = migrateLegacyHouseholdPatientAccounts();
     if (legacyHouseholdAccountsChanged) {
       saveState();
-      void persistStaffState({ showSyncError: false });
+      void persistStaffState({ showSyncError: false, collections: ["residentAccounts"] });
     }
     renderMedicineOptions();
     renderSettings();
