@@ -1031,10 +1031,12 @@ const renderMembersTable = (members) => {
       return !(headName && memberName && memberName === headName);
     });
 
+  const tabBadge = document.getElementById('hvMembersTabBadge');
   if (!tbody) return;
   if (!visibleMembers.length) {
     tbody.innerHTML = '<tr><td colspan="6" class="text-muted text-center">No members listed.</td></tr>';
     if (label) label.textContent = '0 members';
+    if (tabBadge) tabBadge.textContent = '0';
     return;
   }
 
@@ -1100,6 +1102,9 @@ const renderMembersTable = (members) => {
 
   if (label) {
     label.textContent = `${visibleMembers.length} ${visibleMembers.length === 1 ? 'member' : 'members'}`;
+  }
+  if (tabBadge) {
+    tabBadge.textContent = String(visibleMembers.length);
   }
 };
 
@@ -1298,6 +1303,10 @@ const openMemberDetails = (memberIndex) => {
     true
   );
 
+  setText('mdHeaderName', fullName === '-' ? 'Member Details' : fullName);
+  setText('mdBadgeRelation', relation);
+  setText('mdBadgeResidentId', residentId !== '-' ? `ID: ${residentId}` : 'ID: -');
+  setText('mdBadgeHouseholdId', householdId !== '-' ? `Household: ${householdId}` : 'Household: -');
   setText('mdName', fullName);
   setText('mdRelation', `Relation: ${relation} | Resident ID: ${residentId} | Household: ${householdId}`);
   setText('mdRelationToHeadValue', relation);
@@ -1350,6 +1359,13 @@ const openMemberDetails = (memberIndex) => {
   setText('mdRelationToHead', memberData.relation_to_head || relation);
   setText('mdNumChildren', memberData.num_children);
   setText('mdPartnerName', memberData.partner_name);
+
+  const firstMemberTabBtn = document.getElementById('memberDetailsBasicTab');
+  if (firstMemberTabBtn && window.bootstrap?.Tab) {
+    window.bootstrap.Tab.getOrCreateInstance(firstMemberTabBtn).show();
+  }
+  const memberModalBody = memberDetailsModalEl?.querySelector('.member-details-body');
+  if (memberModalBody) memberModalBody.scrollTop = 0;
 
   memberDetailsModal?.show();
 };

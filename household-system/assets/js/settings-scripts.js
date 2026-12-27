@@ -160,8 +160,8 @@ const SETTINGS_AUDIT_FETCH_LIMIT = 200;
 const ACTIVE_USERS_REFRESH_INTERVAL_MS = 30000;
 const BARANGAY_PROFILE_SEAL_MAX_SIZE_BYTES = 2 * 1024 * 1024;
 const BARANGAY_PROFILE_SEAL_ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
-const DEFAULT_BACKUP_RESTORE_MAX_FILE_SIZE_BYTES = 25 * 1024 * 1024;
-const BACKUP_RESTORE_PRIORITY_NOTICE = 'Run Backup first before restoring. Restoring will overwrite current household and resident records.';
+const DEFAULT_BACKUP_RESTORE_MAX_FILE_SIZE_BYTES = 128 * 1024 * 1024;
+const BACKUP_RESTORE_PRIORITY_NOTICE = 'Run Backup first before restoring. Backups are saved as .zip archives (records + household photos); legacy .json backups are still supported for restore.';
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
 const settingsState = {
@@ -384,6 +384,7 @@ const backupPreviewYears = document.getElementById('backupPreviewYears');
 const backupPreviewTables = document.getElementById('backupPreviewTables');
 const backupPreviewRows = document.getElementById('backupPreviewRows');
 const backupPreviewHouseholds = document.getElementById('backupPreviewHouseholds');
+const backupPreviewPhotos = document.getElementById('backupPreviewPhotos');
 const backupPreviewRollovers = document.getElementById('backupPreviewRollovers');
 const backupPreviewIncludedTables = document.getElementById('backupPreviewIncludedTables');
 const backupRestoreNotice = document.getElementById('backupRestoreNotice');
@@ -396,7 +397,8 @@ const BACKUP_RESTORE_SUPPORTED_TABLES = [
   'registration_households',
   'registration_members',
   'registration_residents',
-  'registration_year_rollovers'
+  'registration_year_rollovers',
+  'registration_photos'
 ];
 const backupRestorePreviewState = {
   loading: false,
@@ -585,15 +587,22 @@ const normalizeBackupStatus = (status) => {
   const downloadLimitBytes = Number.isFinite(rawDownloadLimit) && rawDownloadLimit > 0
     ? Math.trunc(rawDownloadLimit)
     : DEFAULT_BACKUP_RESTORE_MAX_FILE_SIZE_BYTES;
+  const rawPhotoCount = Number(row.last_backup_photo_count ?? row.lastBackupPhotoCount ?? 0);
+  const lastBackupPhotoCount = Number.isFinite(rawPhotoCount) && rawPhotoCount > 0
+    ? Math.trunc(rawPhotoCount)
+    : 0;
   return {
     available,
     schedule: String(row.schedule || 'Manual Only').trim() || 'Manual Only',
     storageLocation: String(row.storage_location || row.storageLocation || 'Local Server').trim() || 'Local Server',
     storageReady: row.storage_ready !== false && row.storageReady !== false,
+    zipSupported: row.zip_supported !== false && row.zipSupported !== false,
     lastBackupAt: String(row.last_backup_at || row.lastBackupAt || '').trim(),
     lastBackupSizeBytes: sizeBytes,
     lastBackupSizeLabel: String(row.last_backup_size_label || row.lastBackupSizeLabel || '').trim(),
     lastBackupFileName: fileName,
+    lastBackupFormat: String(row.last_backup_format || row.lastBackupFormat || '').trim().toLowerCase(),
+    lastBackupPhotoCount,
     restoreUploadLimitBytes,
     restoreUploadLimitLabel: String(row.restore_upload_limit_label || row.restoreUploadLimitLabel || '').trim() || formatBackupSize(restoreUploadLimitBytes),
     downloadLimitBytes,
@@ -1376,7 +1385,191 @@ const getBackupPreviewTableRowCount = (payload, tableName) => {
   return Number.isInteger(parsed) && parsed > 0 ? parsed : 0;
 };
 
-const summarizeBackupPreview = (payload, fileName) => {
+const BACKUP_PHOTO_REF_JSON_REGEX = /\\?"(?:household_photo_id|head_photo_id|profile_photo_id)\\?"\s*:\s*\\?"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\\?"/i;
+const BACKUP_ZIP_PHOTO_ENTRY_REGEX = /^photos\/[0-9a-f]{48}\.jpg$/;
+
+const getBackupFileExtension = (fileName) => {
+  const normalized = normalizeText(fileName).toLowerCase();
+  if (normalized.endsWith('.zip')) return 'zip';
+  if (normalized.endsWith('.json')) return 'json';
+  return '';
+};
+
+const inflateRawZipBytesToText = async (compressedBytes) => {
+  if (typeof DecompressionStream !== 'function') {
+    const error = new Error('Browser cannot decompress ZIP preview locally.');
+    error.fallbackToServer = true;
+    throw error;
+  }
+  const stream = new Blob([compressedBytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+  return await new Response(stream).text();
+};
+
+const extractBackupPayloadFromZipFile = async (file) => {
+  const fileSize = Number(file?.size || 0);
+  if (!Number.isFinite(fileSize) || fileSize < 22) {
+    throw new Error('Selected .zip file is not a valid ZIP archive.');
+  }
+
+  const magicBytes = new Uint8Array(await file.slice(0, 4).arrayBuffer());
+  const isZipMagic = magicBytes[0] === 0x50
+    && magicBytes[1] === 0x4b
+    && (
+      (magicBytes[2] === 0x03 && magicBytes[3] === 0x04)
+      || (magicBytes[2] === 0x05 && magicBytes[3] === 0x06)
+      || (magicBytes[2] === 0x07 && magicBytes[3] === 0x08)
+    );
+  if (!isZipMagic) {
+    throw new Error('Selected .zip file is not a valid ZIP archive.');
+  }
+
+  const tailLength = Math.min(fileSize, 65557);
+  const tailBuffer = await file.slice(fileSize - tailLength, fileSize).arrayBuffer();
+  const tailView = new DataView(tailBuffer);
+
+  let eocdOffset = -1;
+  for (let offset = tailLength - 22; offset >= 0; offset -= 1) {
+    if (tailView.getUint32(offset, true) !== 0x06054b50) continue;
+    const commentLength = tailView.getUint16(offset + 20, true);
+    if (offset + 22 + commentLength === tailLength) {
+      eocdOffset = offset;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error('Selected .zip file is corrupted or incomplete.');
+  }
+
+  const totalEntries = tailView.getUint16(eocdOffset + 10, true);
+  const cdSize = tailView.getUint32(eocdOffset + 12, true);
+  const cdOffset = tailView.getUint32(eocdOffset + 16, true);
+  if (totalEntries === 0xffff || cdSize === 0xffffffff || cdOffset === 0xffffffff) {
+    const error = new Error('ZIP64 archive requires server-side preview.');
+    error.fallbackToServer = true;
+    throw error;
+  }
+  if (cdOffset + cdSize > fileSize) {
+    throw new Error('Selected .zip file has an invalid archive directory.');
+  }
+
+  const cdBuffer = await file.slice(cdOffset, cdOffset + cdSize).arrayBuffer();
+  const cdView = new DataView(cdBuffer);
+  const cdBytes = new Uint8Array(cdBuffer);
+  const textDecoder = new TextDecoder('utf-8');
+
+  let cursor = 0;
+  let dataEntry = null;
+  let archivePhotoCount = 0;
+
+  while (cursor + 46 <= cdBytes.length) {
+    if (cdView.getUint32(cursor, true) !== 0x02014b50) {
+      throw new Error('Selected .zip file has a damaged central directory.');
+    }
+    const compressionMethod = cdView.getUint16(cursor + 10, true);
+    const compressedSize = cdView.getUint32(cursor + 20, true);
+    const uncompressedSize = cdView.getUint32(cursor + 24, true);
+    const fileNameLength = cdView.getUint16(cursor + 28, true);
+    const extraLength = cdView.getUint16(cursor + 30, true);
+    const commentLength = cdView.getUint16(cursor + 32, true);
+    const localHeaderOffset = cdView.getUint32(cursor + 42, true);
+
+    const nameStart = cursor + 46;
+    const nameEnd = nameStart + fileNameLength;
+    if (nameEnd > cdBytes.length) {
+      throw new Error('Selected .zip file has a truncated entry header.');
+    }
+    const rawEntryName = textDecoder.decode(cdBytes.subarray(nameStart, nameEnd)).replace(/\\/g, '/');
+    if (rawEntryName === 'backup.json') {
+      dataEntry = {
+        compressionMethod,
+        compressedSize,
+        uncompressedSize,
+        localHeaderOffset
+      };
+    } else if (BACKUP_ZIP_PHOTO_ENTRY_REGEX.test(rawEntryName)) {
+      archivePhotoCount += 1;
+    } else if (rawEntryName !== 'photos/') {
+      throw new Error(`Backup archive contains unexpected file: ${rawEntryName}`);
+    }
+
+    cursor = nameEnd + extraLength + commentLength;
+  }
+
+  if (!dataEntry) {
+    throw new Error('Selected .zip archive is missing backup.json.');
+  }
+  if (dataEntry.uncompressedSize <= 0 || dataEntry.uncompressedSize > 64 * 1024 * 1024) {
+    throw new Error('backup.json inside the ZIP archive is empty or too large.');
+  }
+
+  const localHeaderBuffer = await file.slice(dataEntry.localHeaderOffset, dataEntry.localHeaderOffset + 30).arrayBuffer();
+  if (localHeaderBuffer.byteLength < 30) {
+    throw new Error('Selected .zip archive has an unreadable backup.json header.');
+  }
+  const localHeaderView = new DataView(localHeaderBuffer);
+  if (localHeaderView.getUint32(0, true) !== 0x04034b50) {
+    throw new Error('Selected .zip archive has an invalid backup.json header.');
+  }
+  const localNameLength = localHeaderView.getUint16(26, true);
+  const localExtraLength = localHeaderView.getUint16(28, true);
+  const dataStart = dataEntry.localHeaderOffset + 30 + localNameLength + localExtraLength;
+  const dataEnd = dataStart + dataEntry.compressedSize;
+  if (dataEnd > fileSize) {
+    throw new Error('Selected .zip archive backup.json data is truncated.');
+  }
+
+  const compressedBytes = new Uint8Array(await file.slice(dataStart, dataEnd).arrayBuffer());
+  let rawJson = '';
+  if (dataEntry.compressionMethod === 0) {
+    rawJson = textDecoder.decode(compressedBytes);
+  } else if (dataEntry.compressionMethod === 8) {
+    rawJson = await inflateRawZipBytesToText(compressedBytes);
+  } else {
+    const error = new Error('ZIP compression method requires server-side preview.');
+    error.fallbackToServer = true;
+    throw error;
+  }
+
+  return {
+    payload: JSON.parse(rawJson),
+    archivePhotoCount
+  };
+};
+
+const requestServerBackupPreview = async (selectedFile) => {
+  const formData = new FormData();
+  formData.set('action', 'preview_backup');
+  formData.set('backup_file', selectedFile);
+  const response = await usersApiFetchMultipart(formData);
+  const preview = response && typeof response === 'object' && response.preview && typeof response.preview === 'object'
+    ? response.preview
+    : null;
+  if (!preview) {
+    throw new Error('Server did not return a valid backup preview.');
+  }
+  const includedTables = Array.isArray(preview.included_tables)
+    ? preview.included_tables.filter((name) => BACKUP_RESTORE_SUPPORTED_TABLES.includes(String(name || '').trim()))
+    : [];
+  const years = Array.isArray(preview.years)
+    ? preview.years.map((value) => parseBackupPreviewYear(value)).filter((year) => year > 0).sort((a, b) => a - b)
+    : [];
+  const rollovers = Array.isArray(preview.rollovers)
+    ? preview.rollovers.map((value) => normalizeText(value)).filter(Boolean)
+    : [];
+  return {
+    fileName: normalizeText(preview.file_name || selectedFile?.name) || 'Selected backup file',
+    archiveFormat: normalizeText(preview.archive_format).toLowerCase() || getBackupFileExtension(selectedFile?.name) || 'json',
+    createdAt: normalizeText(preview.created_at),
+    years,
+    includedTables,
+    totalRows: Math.max(0, Math.trunc(Number(preview.total_rows || 0))),
+    householdRows: Math.max(0, Math.trunc(Number(preview.household_rows || 0))),
+    photoCount: Math.max(0, Math.trunc(Number(preview.photo_count || 0))),
+    rollovers
+  };
+};
+
+const summarizeBackupPreview = (payload, fileName, extraMeta = {}) => {
   if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
     throw new Error('Selected file is not a valid backup document.');
   }
@@ -1390,6 +1583,18 @@ const summarizeBackupPreview = (payload, fileName) => {
     .filter((name) => BACKUP_RESTORE_SUPPORTED_TABLES.includes(String(name || '').trim()));
   if (!includedTables.length) {
     throw new Error('Selected file does not contain restorable household tables.');
+  }
+
+  const archiveFormat = normalizeText(extraMeta?.archiveFormat || payload.archive_format || getBackupFileExtension(fileName)).toLowerCase() === 'zip'
+    ? 'zip'
+    : 'json';
+
+  if (archiveFormat !== 'zip') {
+    const hasPhotoRows = getBackupPreviewTableRowCount(payload, 'registration_photos') > 0;
+    const rawTablesJson = JSON.stringify(tablesNode);
+    if (hasPhotoRows || BACKUP_PHOTO_REF_JSON_REGEX.test(rawTablesJson)) {
+      throw new Error('This JSON-only backup references household photos without bundled image files. Please select a .zip backup archive instead.');
+    }
   }
 
   const yearSet = new Set();
@@ -1424,14 +1629,30 @@ const summarizeBackupPreview = (payload, fileName) => {
   });
   const totalRows = includedTables.reduce((sum, tableName) => sum + getBackupPreviewTableRowCount(payload, tableName), 0);
   const householdRows = getBackupPreviewTableRowCount(payload, 'households') + getBackupPreviewTableRowCount(payload, 'registration_households');
+  const photoTableCount = getBackupPreviewTableRowCount(payload, 'registration_photos');
+  const manifestPhotoCount = Number.isFinite(Number(payload?.photos?.count))
+    ? Math.max(0, Math.trunc(Number(payload.photos.count)))
+    : 0;
+  const archivePhotoCount = Number.isFinite(Number(extraMeta?.archivePhotoCount))
+    ? Math.max(0, Math.trunc(Number(extraMeta.archivePhotoCount)))
+    : 0;
+  const photoCount = archiveFormat === 'zip'
+    ? (photoTableCount || manifestPhotoCount || archivePhotoCount)
+    : 0;
+
+  if (archiveFormat === 'zip' && photoTableCount > 0 && archivePhotoCount === 0) {
+    throw new Error('Selected .zip backup is missing bundled household photo files.');
+  }
 
   return {
     fileName: normalizeText(fileName) || 'Selected backup file',
+    archiveFormat,
     createdAt: normalizeText(payload.created_at),
     years,
     includedTables,
     totalRows,
     householdRows,
+    photoCount,
     rollovers
   };
 };
@@ -1446,10 +1667,39 @@ const loadBackupRestorePreview = async (selectedFile) => {
   renderBackupRestoreState();
 
   try {
-    const raw = await selectedFile.text();
-    if (requestId !== backupRestorePreviewRequestId) return false;
-    const payload = JSON.parse(raw);
-    backupRestorePreviewState.meta = summarizeBackupPreview(payload, selectedFile.name);
+    const extension = getBackupFileExtension(selectedFile?.name);
+    if (!extension) {
+      throw new Error('Backup file must be a .zip or .json file.');
+    }
+
+    let meta = null;
+    if (extension === 'zip') {
+      try {
+        const extracted = await extractBackupPayloadFromZipFile(selectedFile);
+        if (requestId !== backupRestorePreviewRequestId) return false;
+        meta = summarizeBackupPreview(extracted.payload, selectedFile.name, {
+          archiveFormat: 'zip',
+          archivePhotoCount: extracted.archivePhotoCount
+        });
+      } catch (zipError) {
+        if (zipError && zipError.fallbackToServer === true) {
+          meta = await requestServerBackupPreview(selectedFile);
+          if (requestId !== backupRestorePreviewRequestId) return false;
+        } else {
+          throw zipError;
+        }
+      }
+    } else {
+      const raw = await selectedFile.text();
+      if (requestId !== backupRestorePreviewRequestId) return false;
+      const payload = JSON.parse(raw);
+      meta = summarizeBackupPreview(payload, selectedFile.name, {
+        archiveFormat: 'json',
+        archivePhotoCount: 0
+      });
+    }
+
+    backupRestorePreviewState.meta = meta;
     backupRestorePreviewState.loading = false;
     backupRestorePreviewState.valid = true;
     backupRestorePreviewState.error = '';
@@ -1596,9 +1846,11 @@ const renderBackupRestoreState = () => {
     backupRestoreFileName.title = normalizeText(selectedFileName);
   }
   if (backupRunBtn) {
-    backupRunBtn.disabled = isBackupActionBusy || isSettingsMutating || !backup.storageReady || (yearModeActive && (!selectedBackupYear || availableYears.length === 0));
+    backupRunBtn.disabled = isBackupActionBusy || isSettingsMutating || !backup.storageReady || !backup.zipSupported || (yearModeActive && (!selectedBackupYear || availableYears.length === 0));
     if (!backup.storageReady) {
       backupRunBtn.title = backup.warningMessage || 'Backup storage is not writable on this server.';
+    } else if (!backup.zipSupported) {
+      backupRunBtn.title = backup.warningMessage || 'PHP ZIP extension (ZipArchive) must be enabled on this server.';
     } else if (yearModeActive && availableYears.length === 0) {
       backupRunBtn.title = 'No household years are available for year-specific backup.';
     } else if (yearModeActive && !selectedBackupYear) {
@@ -1693,21 +1945,29 @@ const renderBackupRestoreState = () => {
       const yearsLabel = backupRestorePreviewState.meta.years.length
         ? backupRestorePreviewState.meta.years.join(', ')
         : 'No household year detected';
-      backupPreviewMessage.textContent = `Preview ready. This backup contains data for year(s): ${yearsLabel}.`;
+      const formatLabel = backupRestorePreviewState.meta.archiveFormat === 'zip' ? 'ZIP' : 'legacy JSON';
+      const photoSummary = backupRestorePreviewState.meta.archiveFormat === 'zip'
+        ? ` and ${formatCountLabel(backupRestorePreviewState.meta.photoCount, 'household photo')}`
+        : '';
+      backupPreviewMessage.textContent = `Preview ready. This ${formatLabel} backup contains data for year(s): ${yearsLabel}${photoSummary}.`;
       backupPreviewMessage.classList.add('text-muted');
     } else {
-      backupPreviewMessage.textContent = 'Select a backup file to preview the years and contents before restore.';
+      backupPreviewMessage.textContent = 'Select a .zip or .json backup file to preview the years and contents before restore.';
       backupPreviewMessage.classList.add('text-muted');
     }
   }
 
   const previewMeta = backupRestorePreviewState.meta;
   if (backupRestorePreviewState.valid && previewMeta) {
+    const photosLabel = previewMeta.archiveFormat === 'zip'
+      ? formatCountLabel(previewMeta.photoCount, 'photo')
+      : '0 photos (JSON legacy)';
     setBackupPreviewText(backupPreviewCreatedAt, formatBackupDateTime(previewMeta.createdAt), 'Not available');
     setBackupPreviewText(backupPreviewYears, previewMeta.years.length ? previewMeta.years.join(', ') : 'No year detected');
     setBackupPreviewText(backupPreviewTables, formatCountLabel(previewMeta.includedTables.length, 'table'));
     setBackupPreviewText(backupPreviewRows, formatCountLabel(previewMeta.totalRows, 'row'));
     setBackupPreviewText(backupPreviewHouseholds, formatCountLabel(previewMeta.householdRows, 'household record'));
+    setBackupPreviewText(backupPreviewPhotos, photosLabel);
     renderBackupPreviewPillList(backupPreviewRollovers, previewMeta.rollovers, null, 'No rollover history saved in this backup');
     renderBackupPreviewPillList(backupPreviewIncludedTables, previewMeta.includedTables, formatBackupPreviewTableLabel, 'No included tables');
   } else {
@@ -1716,6 +1976,7 @@ const renderBackupRestoreState = () => {
     setBackupPreviewText(backupPreviewTables, '');
     setBackupPreviewText(backupPreviewRows, '');
     setBackupPreviewText(backupPreviewHouseholds, '');
+    setBackupPreviewText(backupPreviewPhotos, '');
     renderBackupPreviewPillList(backupPreviewRollovers, [], null, 'No rollover history saved in this backup');
     renderBackupPreviewPillList(backupPreviewIncludedTables, [], formatBackupPreviewTableLabel, 'No included tables');
   }
@@ -2251,11 +2512,15 @@ const resolveBackupRestoreConfirmRequest = (confirmed) => {
   settle(confirmed);
 };
 
-const requestBackupRestoreConfirm = (fileName = '') => {
+const requestBackupRestoreConfirm = (fileName = '', previewMeta = null) => {
   const safeFileName = normalizeText(fileName);
+  const photoCount = Number(previewMeta?.photoCount || 0);
+  const photoClause = previewMeta?.archiveFormat === 'zip' && photoCount > 0
+    ? ` (${formatCountLabel(photoCount, 'household photo')} included)`
+    : '';
   const message = safeFileName
-    ? `Restore from "${safeFileName}" backup file? This will overwrite current household and resident records.`
-    : 'Restore from this backup file? This will overwrite current household and resident records.';
+    ? `Restore from "${safeFileName}"${photoClause}? This will overwrite current household, resident, and photo records.`
+    : 'Restore from this backup file? This will overwrite current household, resident, and photo records.';
 
   if (backupRestoreConfirmText) {
     backupRestoreConfirmText.textContent = message;
@@ -2272,7 +2537,7 @@ const requestBackupRestoreConfirm = (fileName = '') => {
   });
 };
 
-const decodeBackupBase64ToBlob = (base64Value, mimeType = 'application/json') => {
+const decodeBackupBase64ToBlob = (base64Value, mimeType = 'application/zip') => {
   const normalized = String(base64Value || '').trim();
   if (!normalized) {
     throw new Error('Downloaded backup content is empty.');
@@ -2291,7 +2556,94 @@ const decodeBackupBase64ToBlob = (base64Value, mimeType = 'application/json') =>
     bytes[index] = binary.charCodeAt(index);
   }
 
-  return new Blob([bytes], { type: String(mimeType || 'application/json') });
+  return new Blob([bytes], { type: String(mimeType || 'application/zip') });
+};
+
+const extractDownloadFileName = (response, fallbackName = '') => {
+  const headerFileName = normalizeText(response?.headers?.get('X-Backup-File-Name') || '');
+  if (headerFileName) return headerFileName;
+
+  const disposition = String(response?.headers?.get('Content-Disposition') || '');
+  const quotedMatch = disposition.match(/filename="([^"]+)"/i);
+  if (quotedMatch && quotedMatch[1]) {
+    return normalizeText(quotedMatch[1]);
+  }
+  const bareMatch = disposition.match(/filename=([^;\s]+)/i);
+  if (bareMatch && bareMatch[1]) {
+    return normalizeText(bareMatch[1]);
+  }
+  return normalizeText(fallbackName);
+};
+
+const downloadBackupStream = async (fallbackFileName = '') => {
+  if (!csrfToken) {
+    throw new Error('Missing CSRF token. Reload the page and try again.');
+  }
+
+  let response;
+  try {
+    response = await fetch(USERS_API_ENDPOINT, {
+      method: 'POST',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      headers: {
+        Accept: 'application/zip, application/json',
+        'Content-Type': 'application/json',
+        'X-CSRF-Token': csrfToken
+      },
+      body: JSON.stringify({ action: 'download_backup', stream: true })
+    });
+  } catch (error) {
+    throw new Error('Cannot reach user management API right now.');
+  }
+
+  const contentType = String(response.headers.get('Content-Type') || '').toLowerCase();
+  const isAttachment = String(response.headers.get('Content-Disposition') || '').toLowerCase().includes('attachment');
+
+  if (!response.ok) {
+    let errorMessage = `Request failed (${response.status}).`;
+    if (contentType.includes('application/json')) {
+      try {
+        const json = await response.json();
+        if (json && typeof json.error === 'string' && json.error) {
+          errorMessage = json.error;
+        }
+      } catch {
+        // Keep status fallback error message.
+      }
+    }
+    throw new Error(errorMessage);
+  }
+
+  if (isAttachment || contentType.includes('application/zip') || contentType.includes('application/octet-stream')) {
+    const blob = await response.blob();
+    const fileName = extractDownloadFileName(response, fallbackFileName);
+    return {
+      blob,
+      fileName: fileName || buildFallbackBackupFileName(),
+      message: 'Household backup download started.'
+    };
+  }
+
+  const json = await response.json();
+  if (!json || json.success !== true || !json.download) {
+    throw new Error(json?.error || 'Backup download payload is missing.');
+  }
+  if (json.data) {
+    applySettingsPayload(json.data);
+  }
+  return {
+    blob: decodeBackupBase64ToBlob(json.download.content_base64, json.download.mime_type),
+    fileName: normalizeText(json.download.file_name || fallbackFileName) || buildFallbackBackupFileName(),
+    message: json.message || 'Household backup download started.'
+  };
+};
+
+const buildFallbackBackupFileName = () => {
+  const now = new Date();
+  const pad = (value) => String(value).padStart(2, '0');
+  const stamp = `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}_${pad(now.getHours())}-${pad(now.getMinutes())}`;
+  return `Household-Backup_All-Years_${stamp}.zip`;
 };
 
 const triggerBackupFileDownload = (blob, fileName) => {
@@ -2299,7 +2651,7 @@ const triggerBackupFileDownload = (blob, fileName) => {
     throw new Error('Downloaded backup file is invalid.');
   }
 
-  const safeName = normalizeText(fileName) || `hims-backup-${Date.now()}.json`;
+  const safeName = normalizeText(fileName) || buildFallbackBackupFileName();
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
@@ -4264,21 +4616,14 @@ backupDownloadBtn?.addEventListener('click', async (event) => {
   event.preventDefault();
   if (!backupRestorePanel || isBackupActionBusy) return;
 
+  const currentBackup = readBackupStatus() || normalizeBackupStatus(null);
   setBackupActionBusy(true);
   setBackupRestoreNotice('Preparing household backup download...', 'muted');
   try {
-    const response = await runSettingsAction({ action: 'download_backup' });
-    const download = response && typeof response === 'object' && response.download && typeof response.download === 'object'
-      ? response.download
-      : null;
-    if (!download) {
-      throw new Error('Backup download payload is missing.');
-    }
-
-    const blob = decodeBackupBase64ToBlob(download.content_base64, download.mime_type);
-    triggerBackupFileDownload(blob, download.file_name);
+    const download = await downloadBackupStream(currentBackup.lastBackupFileName);
+    triggerBackupFileDownload(download.blob, download.fileName);
     rerenderSettingsPanels();
-    setBackupRestoreNotice(response?.message || 'Household backup download started.', 'success');
+    setBackupRestoreNotice(download.message || 'Household backup download started.', 'success');
   } catch (error) {
     const message = error instanceof Error ? error.message : 'Unable to download backup right now.';
     setBackupRestoreNotice(message, 'danger');
@@ -4293,14 +4638,14 @@ backupRestoreBtn?.addEventListener('click', async (event) => {
 
   const backup = readBackupStatus() || normalizeBackupStatus(null);
   if (!backup.available) {
-    setBackupRestoreNotice('Run Backup first before restoring current household and resident records.', 'danger');
+    setBackupRestoreNotice('Run Backup first before restoring current household, resident, and photo records.', 'danger');
     renderBackupRestoreState();
     return;
   }
 
   const selectedFile = backupRestoreFileInput?.files?.[0] || null;
   if (!selectedFile) {
-    setBackupRestoreNotice('Select a backup file first before restoring.', 'danger');
+    setBackupRestoreNotice('Select a .zip or .json backup file first before restoring.', 'danger');
     renderBackupRestoreState();
     return;
   }
@@ -4312,7 +4657,7 @@ backupRestoreBtn?.addEventListener('click', async (event) => {
     return;
   }
 
-  const confirmed = await requestBackupRestoreConfirm(selectedFile.name);
+  const confirmed = await requestBackupRestoreConfirm(selectedFile.name, backupRestorePreviewState.meta);
   if (!confirmed) {
     setBackupRestoreNotice('Restore was cancelled.', 'muted');
     return;
@@ -4323,7 +4668,7 @@ backupRestoreBtn?.addEventListener('click', async (event) => {
   formData.set('backup_file', selectedFile);
 
   setBackupActionBusy(true);
-  setBackupRestoreNotice('Restoring household records. Please wait...', 'muted');
+  setBackupRestoreNotice('Restoring household records and photos. Please wait...', 'muted');
   try {
     const response = await runSettingsMultipartAction(formData);
     if (backupRestoreFileInput) {

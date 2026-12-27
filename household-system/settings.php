@@ -626,7 +626,7 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
             <div class="settings-section-head">
               <div>
                 <h5 class="mb-1">Backup & Restore</h5>
-                <p class="small text-muted mb-0">Protect and recover household and resident records without changing user credentials.</p>
+                <p class="small text-muted mb-0">Protect and recover household, resident, and private photo records without changing user credentials.</p>
               </div>
               <span class="badge bg-success-subtle text-success" id="backupHealthBadge">Healthy</span>
             </div>
@@ -700,7 +700,7 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
                 <div class="settings-form-full">
                   <label class="form-label small">Restore From File</label>
                   <div class="backup-restore-file-row">
-                    <input type="file" class="visually-hidden" id="backupRestoreFile" accept=".json,application/json,text/json">
+                    <input type="file" class="visually-hidden" id="backupRestoreFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json,text/json">
                     <button type="button" class="backup-restore-file-choose" id="backupRestoreFileChooseBtn">
                       Choose File
                     </button>
@@ -711,7 +711,7 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
                   </div>
                 </div>
                 <div class="settings-form-full">
-                  <div class="small text-muted mb-2" id="backupRestoreNotice">Run Backup first before restoring. Restoring will overwrite current household and resident records.</div>
+                  <div class="small text-muted mb-2" id="backupRestoreNotice">Run Backup first before restoring. Backups are saved as .zip archives (records + household photos); legacy .json backups are still supported for restore.</div>
                   <div class="d-flex gap-2 flex-wrap justify-content-end backup-restore-actions">
                     <button type="button" class="btn btn-primary" id="backupRunBtn">
                       <i class="bi bi-cloud-arrow-up"></i> Run Backup First
@@ -951,7 +951,7 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
           <i class="bi bi-exclamation-triangle-fill fs-1"></i>
         </div>
         <h5 class="modal-title mb-2">Confirm Restore</h5>
-        <p class="mb-3" id="backupRestoreConfirmText">Restore from this backup file? This will overwrite current household and resident records.</p>
+        <p class="mb-3" id="backupRestoreConfirmText">Restore from this backup file? This will overwrite current household, resident, and photo records.</p>
         <div class="d-flex justify-content-center gap-2">
           <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Cancel</button>
           <button type="button" class="btn btn-danger btn-modern" id="backupRestoreConfirmBtn">Restore</button>
@@ -999,6 +999,10 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
               <div class="backup-preview-item">
                 <span class="k">Household Rows</span>
                 <span class="v" id="backupPreviewHouseholds">-</span>
+              </div>
+              <div class="backup-preview-item">
+                <span class="k">Household Photos</span>
+                <span class="v" id="backupPreviewPhotos">-</span>
               </div>
             </div>
             <div class="backup-preview-detail-grid">

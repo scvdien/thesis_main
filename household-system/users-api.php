@@ -2,6 +2,7 @@
 declare(strict_types=1);
 
 require_once __DIR__ . '/auth.php';
+require_once __DIR__ . '/registration-photo-storage.php';
 
 /**
  * @param array<string, mixed> $payload
@@ -76,8 +77,16 @@ function users_api_password_strong(string $password): bool
     return strlen($password) >= 8 && preg_match('/[^A-Za-z0-9]/', $password) === 1;
 }
 
-const USERS_API_BACKUP_MAX_UPLOAD_BYTES = 25 * 1024 * 1024;
-const USERS_API_BACKUP_MAX_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const USERS_API_BACKUP_MAX_UPLOAD_BYTES = 128 * 1024 * 1024;
+const USERS_API_BACKUP_RECOMMENDED_MIN_UPLOAD_BYTES = 25 * 1024 * 1024;
+const USERS_API_BACKUP_MAX_DOWNLOAD_BYTES = 256 * 1024 * 1024;
+const USERS_API_BACKUP_MAX_BASE64_DOWNLOAD_BYTES = 25 * 1024 * 1024;
+const USERS_API_BACKUP_MAX_JSON_BYTES = 64 * 1024 * 1024;
+const USERS_API_BACKUP_MAX_ARCHIVE_ENTRIES = 10000;
+const USERS_API_BACKUP_MAX_ARCHIVE_UNCOMPRESSED_BYTES = 512 * 1024 * 1024;
+const USERS_API_BACKUP_ARCHIVE_DATA_ENTRY = 'backup.json';
+const USERS_API_BACKUP_ARCHIVE_PHOTOS_PREFIX = 'photos/';
+const USERS_API_BACKUP_ZIP_BATCH_SIZE = 150;
 
 function users_api_ini_size_to_bytes(mixed $value): int
 {
@@ -860,6 +869,35 @@ function users_api_backup_human_size(int $bytes): string
     return $formatted . ' ' . $units[$unitIndex];
 }
 
+function users_api_backup_zip_supported(): bool
+{
+    return extension_loaded('zip') && class_exists('ZipArchive');
+}
+
+function users_api_backup_file_extension(string $fileName): string
+{
+    $normalized = strtolower(trim($fileName));
+    if (str_ends_with($normalized, '.zip')) {
+        return 'zip';
+    }
+    if (str_ends_with($normalized, '.json')) {
+        return 'json';
+    }
+    return '';
+}
+
+function users_api_backup_mime_type_for_file(string $fileName): string
+{
+    return users_api_backup_file_extension($fileName) === 'zip'
+        ? 'application/zip'
+        : 'application/json';
+}
+
+function users_api_backup_is_valid_storage_key(string $storageKey): bool
+{
+    return preg_match('/^[0-9a-f]{48}\.jpg$/D', trim($storageKey)) === 1;
+}
+
 function users_api_backup_normalized_file_name(mixed $value, bool $strictPattern = true): string
 {
     $raw = trim((string) $value);
@@ -872,31 +910,100 @@ function users_api_backup_normalized_file_name(mixed $value, bool $strictPattern
     if ($fileName === '' || $fileName === '.' || $fileName === '..') {
         return '';
     }
-    if (preg_match('/\.json$/i', $fileName) !== 1) {
+    if (preg_match('/\.(?:zip|json)$/i', $fileName) !== 1) {
         return '';
     }
-    if ($strictPattern && preg_match('/^[A-Za-z0-9._-]+\.json$/', $fileName) !== 1) {
+    if ($strictPattern && preg_match('/^[A-Za-z0-9._-]+\.(?:zip|json)$/i', $fileName) !== 1) {
         return '';
     }
     return $fileName;
 }
 
+function users_api_backup_normalize_zip_entry_name(string $entryName): string
+{
+    if ($entryName === '' || strpos($entryName, "\0") !== false) {
+        return '';
+    }
+    if (preg_match('/[\x00-\x1F\x7F]/', $entryName) === 1) {
+        return '';
+    }
+
+    $normalized = str_replace('\\', '/', $entryName);
+    if (str_starts_with($normalized, '/') || preg_match('/^[A-Za-z]:/', $normalized) === 1) {
+        return '';
+    }
+
+    $trimmed = rtrim($normalized, '/');
+    if ($trimmed === '') {
+        return '';
+    }
+
+    $segments = explode('/', $trimmed);
+    foreach ($segments as $segment) {
+        if ($segment === '' || $segment === '.' || $segment === '..') {
+            return '';
+        }
+    }
+
+    return str_ends_with($normalized, '/') ? ($trimmed . '/') : $trimmed;
+}
+
+function users_api_backup_read_json_from_zip_file(string $zipPath): string
+{
+    if ($zipPath === '' || !is_file($zipPath) || !users_api_backup_zip_supported()) {
+        return '';
+    }
+
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        return '';
+    }
+
+    try {
+        $stat = $zip->statName(USERS_API_BACKUP_ARCHIVE_DATA_ENTRY);
+        if (!is_array($stat)) {
+            return '';
+        }
+        $uncompressedSize = (int) ($stat['size'] ?? 0);
+        if ($uncompressedSize <= 0 || $uncompressedSize > USERS_API_BACKUP_MAX_JSON_BYTES) {
+            return '';
+        }
+        $raw = $zip->getFromName(USERS_API_BACKUP_ARCHIVE_DATA_ENTRY);
+        return is_string($raw) ? $raw : '';
+    } finally {
+        @$zip->close();
+    }
+}
+
 /**
- * @return array{scope:string,included_tables:array<int,string>,is_household_scope:bool}
+ * @return array{scope:string,included_tables:array<int,string>,is_household_scope:bool,archive_format:string,photo_count:int}
  */
 function users_api_backup_file_scope_metadata(string $absolutePath): array
 {
+    $extension = users_api_backup_file_extension($absolutePath);
+    $archiveFormat = $extension === 'zip' ? 'zip' : 'json';
     $metadata = [
         'scope' => '',
         'included_tables' => [],
         'is_household_scope' => false,
+        'archive_format' => $archiveFormat,
+        'photo_count' => 0,
     ];
 
     if ($absolutePath === '' || !is_file($absolutePath)) {
         return $metadata;
     }
 
-    $raw = @file_get_contents($absolutePath);
+    if ($archiveFormat === 'zip') {
+        $raw = users_api_backup_read_json_from_zip_file($absolutePath);
+    } else {
+        $fileSize = @filesize($absolutePath);
+        if (!is_int($fileSize) || $fileSize <= 0 || $fileSize > USERS_API_BACKUP_MAX_JSON_BYTES) {
+            return $metadata;
+        }
+        $raw = @file_get_contents($absolutePath);
+    }
+
     if (!is_string($raw) || trim($raw) === '') {
         return $metadata;
     }
@@ -937,10 +1044,22 @@ function users_api_backup_file_scope_metadata(string $absolutePath): array
         }
     }
 
+    $photoCount = 0;
+    if (is_array($decoded['photos'] ?? null)) {
+        $photoCount = max(0, (int) ($decoded['photos']['count'] ?? 0));
+        if ($photoCount === 0 && is_array($decoded['photos']['files'] ?? null)) {
+            $photoCount = count($decoded['photos']['files']);
+        }
+    } elseif (is_array($decoded['tables']['registration_photos']['rows'] ?? null)) {
+        $photoCount = count($decoded['tables']['registration_photos']['rows']);
+    }
+
     return [
         'scope' => $scope,
         'included_tables' => $includedTables,
         'is_household_scope' => $isHouseholdScope,
+        'archive_format' => $archiveFormat,
+        'photo_count' => $photoCount,
     ];
 }
 
@@ -994,6 +1113,8 @@ function users_api_backup_list_files(): array
             'modified_at_unix' => $modifiedAt,
             'scope' => (string) ($scopeMetadata['scope'] ?? ''),
             'included_tables' => is_array($scopeMetadata['included_tables'] ?? null) ? $scopeMetadata['included_tables'] : [],
+            'archive_format' => (string) ($scopeMetadata['archive_format'] ?? 'json'),
+            'photo_count' => (int) ($scopeMetadata['photo_count'] ?? 0),
         ];
     }
 
@@ -1063,27 +1184,35 @@ function users_api_backup_status_payload(): array
 {
     $storageStatus = users_api_backup_storage_status();
     $storageReady = ($storageStatus['writable'] ?? false) === true;
+    $zipSupported = users_api_backup_zip_supported();
     $restoreUploadLimitBytes = users_api_backup_effective_upload_limit_bytes();
     $restoreUploadLimitLabel = users_api_backup_human_size($restoreUploadLimitBytes);
     $downloadLimitLabel = users_api_backup_human_size(USERS_API_BACKUP_MAX_DOWNLOAD_BYTES);
+    $latest = users_api_backup_latest_file();
     $warningMessage = '';
     if (!$storageReady) {
         $warningMessage = 'Backup storage is not writable on this server right now.';
-    } elseif ($restoreUploadLimitBytes < USERS_API_BACKUP_MAX_UPLOAD_BYTES) {
+    } elseif (!$zipSupported) {
+        $warningMessage = 'PHP ZIP extension (ZipArchive) is not enabled on this server. Enable it to create or restore .zip household backups.';
+    } elseif (is_array($latest) && (int) ($latest['size_bytes'] ?? 0) > $restoreUploadLimitBytes) {
+        $warningMessage = 'Latest backup (' . (string) ($latest['size_label'] ?? '') . ') exceeds this server\'s restore upload limit of ' . $restoreUploadLimitLabel . '.';
+    } elseif ($restoreUploadLimitBytes < USERS_API_BACKUP_RECOMMENDED_MIN_UPLOAD_BYTES) {
         $warningMessage = 'Restore uploads are limited to ' . $restoreUploadLimitLabel . ' by this server.';
     }
 
-    $latest = users_api_backup_latest_file();
     if (!is_array($latest)) {
         return [
             'available' => false,
             'schedule' => 'Manual Only',
             'storage_location' => 'Private Server Storage',
             'storage_ready' => $storageReady,
+            'zip_supported' => $zipSupported,
             'last_backup_at' => '',
             'last_backup_size_bytes' => 0,
             'last_backup_size_label' => 'N/A',
             'last_backup_file_name' => '',
+            'last_backup_format' => '',
+            'last_backup_photo_count' => 0,
             'restore_upload_limit_bytes' => $restoreUploadLimitBytes,
             'restore_upload_limit_label' => $restoreUploadLimitLabel,
             'download_limit_bytes' => USERS_API_BACKUP_MAX_DOWNLOAD_BYTES,
@@ -1097,10 +1226,13 @@ function users_api_backup_status_payload(): array
         'schedule' => 'Manual Only',
         'storage_location' => 'Private Server Storage',
         'storage_ready' => $storageReady,
+        'zip_supported' => $zipSupported,
         'last_backup_at' => (string) ($latest['created_at'] ?? ''),
         'last_backup_size_bytes' => (int) ($latest['size_bytes'] ?? 0),
         'last_backup_size_label' => (string) ($latest['size_label'] ?? 'N/A'),
         'last_backup_file_name' => (string) ($latest['file_name'] ?? ''),
+        'last_backup_format' => (string) ($latest['archive_format'] ?? 'json'),
+        'last_backup_photo_count' => (int) ($latest['photo_count'] ?? 0),
         'restore_upload_limit_bytes' => $restoreUploadLimitBytes,
         'restore_upload_limit_label' => $restoreUploadLimitLabel,
         'download_limit_bytes' => USERS_API_BACKUP_MAX_DOWNLOAD_BYTES,
@@ -1305,6 +1437,7 @@ function users_api_backup_household_table_allowlist(): array
         'registration_members',
         'registration_residents',
         'registration_year_rollovers',
+        'registration_photos',
     ];
 }
 
@@ -1857,7 +1990,7 @@ function users_api_environment_status(): array
             'label' => 'ZIP',
             'required' => true,
             'ok' => extension_loaded('zip') && class_exists('ZipArchive'),
-            'detail' => 'Required by PhpSpreadsheet Excel export.',
+            'detail' => 'Required by PhpSpreadsheet Excel export and ZIP household backups.',
         ],
         [
             'key' => 'zlib',
@@ -1913,7 +2046,7 @@ function users_api_environment_status(): array
                     $actionItems[] = 'Enable the GD extension so official seal uploads and report watermarking can work.';
                     break;
                 case 'zip':
-                    $actionItems[] = 'Enable the ZIP extension so Excel exports can be generated.';
+                    $actionItems[] = 'Enable the ZIP extension so Excel exports and ZIP household backups can work.';
                     break;
                 default:
                     $actionItems[] = 'Enable the PHP extension or platform requirement for ' . $check['label'] . '.';
@@ -1991,7 +2124,15 @@ function users_api_backup_table_payload(PDO $pdo): array
     $tablePayload = [];
     foreach ($tables as $tableName) {
         $columns = users_api_backup_table_columns($pdo, $tableName);
-        $stmt = $pdo->query('SELECT * FROM ' . users_api_quote_identifier($tableName));
+        if (strcasecmp($tableName, 'registration_photos') === 0) {
+            $stmt = $pdo->query(
+                'SELECT * FROM ' . users_api_quote_identifier($tableName)
+                . " WHERE `state` = 'attached' AND `deleted_at` IS NULL AND `storage_key` <> ''"
+                . ' ORDER BY `created_at` ASC, `photo_id` ASC'
+            );
+        } else {
+            $stmt = $pdo->query('SELECT * FROM ' . users_api_quote_identifier($tableName));
+        }
         $rows = $stmt ? ($stmt->fetchAll(PDO::FETCH_ASSOC) ?: []) : [];
         $tablePayload[$tableName] = [
             'columns' => $columns,
@@ -2001,6 +2142,87 @@ function users_api_backup_table_payload(PDO $pdo): array
     }
 
     return $tablePayload;
+}
+
+/**
+ * @param array<string, bool> $foundLookup
+ * @return array<int, string>
+ */
+function users_api_backup_collect_photo_references(mixed $value, string $parentKey = '', array &$foundLookup = []): array
+{
+    $photoReferenceKeys = [
+        'household_photo_id' => true,
+        'head_photo_id' => true,
+        'profile_photo_id' => true,
+    ];
+    $uuidPattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
+
+    if (is_array($value)) {
+        foreach ($value as $key => $childValue) {
+            $normalizedKey = strtolower(trim((string) $key));
+            if (
+                isset($photoReferenceKeys[$normalizedKey])
+                && is_scalar($childValue)
+                && preg_match($uuidPattern, trim((string) $childValue)) === 1
+            ) {
+                $foundLookup[strtolower(trim((string) $childValue))] = true;
+                continue;
+            }
+            users_api_backup_collect_photo_references($childValue, $normalizedKey, $foundLookup);
+        }
+    } elseif (is_string($value) && $value !== '') {
+        if (
+            isset($photoReferenceKeys[strtolower($parentKey)])
+            && preg_match($uuidPattern, trim($value)) === 1
+        ) {
+            $foundLookup[strtolower(trim($value))] = true;
+        } elseif (
+            preg_match_all(
+                '/"(?:household_photo_id|head_photo_id|profile_photo_id)"\s*:\s*"([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})"/i',
+                $value,
+                $matches
+            ) > 0
+        ) {
+            foreach ((array) ($matches[1] ?? []) as $matchedId) {
+                $normalizedId = strtolower(trim((string) $matchedId));
+                if ($normalizedId !== '') {
+                    $foundLookup[$normalizedId] = true;
+                }
+            }
+        }
+    }
+
+    $ids = array_keys($foundLookup);
+    sort($ids, SORT_STRING);
+    return $ids;
+}
+
+/**
+ * @param array<string, mixed> $tablesNode
+ * @return array<int, string>
+ */
+function users_api_backup_collect_table_photo_references(array $tablesNode): array
+{
+    $foundLookup = [];
+    foreach ($tablesNode as $tableName => $tableData) {
+        if (strcasecmp((string) $tableName, 'registration_photos') === 0) {
+            continue;
+        }
+        users_api_backup_collect_photo_references($tableData, '', $foundLookup);
+    }
+
+    $ids = array_keys($foundLookup);
+    sort($ids, SORT_STRING);
+    return $ids;
+}
+
+function users_api_backup_payload_contains_photo_references(mixed $value, string $parentKey = ''): bool
+{
+    if (is_array($value) && isset($value['tables']) && is_array($value['tables'])) {
+        return users_api_backup_collect_table_photo_references($value['tables']) !== [];
+    }
+
+    return users_api_backup_collect_photo_references($value, $parentKey) !== [];
 }
 
 /**
@@ -2087,6 +2309,29 @@ function users_api_backup_filter_table_payload_by_year(array $tablePayload, int 
         static fn (array $row): bool => users_api_backup_row_matches_year($row, $scopeYear, ['source_year', 'target_year'])
     ));
 
+    $referencedPhotoIdLookup = [];
+    foreach (users_api_backup_collect_table_photo_references($filteredRowsByTable) as $photoId) {
+        $referencedPhotoIdLookup[$photoId] = true;
+    }
+
+    $filteredRowsByTable['registration_photos'] = array_values(array_filter(
+        is_array($tablePayload['registration_photos']['rows'] ?? null) ? $tablePayload['registration_photos']['rows'] : [],
+        static function (array $row) use ($scopeYear, $referencedPhotoIdLookup, $householdCodeLookup, $registrationHouseholdCodeLookup): bool {
+            $state = strtolower(trim((string) ($row['state'] ?? '')));
+            $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+            $storageKey = trim((string) ($row['storage_key'] ?? ''));
+            if ($state !== 'attached' || $deletedAt !== '' || $storageKey === '') {
+                return false;
+            }
+            $photoId = strtolower(trim((string) ($row['photo_id'] ?? '')));
+            $householdCode = trim((string) ($row['household_code'] ?? ''));
+            return ($photoId !== '' && isset($referencedPhotoIdLookup[$photoId]))
+                || ($householdCode !== '' && isset($householdCodeLookup[$householdCode]))
+                || ($householdCode !== '' && isset($registrationHouseholdCodeLookup[$householdCode]))
+                || users_api_backup_row_matches_year($row, $scopeYear, [], ['household_code']);
+        }
+    ));
+
     foreach ($tablePayload as $tableName => $tableData) {
         $rows = is_array($filteredRowsByTable[$tableName] ?? null) ? $filteredRowsByTable[$tableName] : [];
         $tablePayload[$tableName] = [
@@ -2153,47 +2398,172 @@ function users_api_backup_has_attached_registration_photos(PDO $pdo): bool
     return $stmt instanceof PDOStatement && $stmt->fetchColumn() !== false;
 }
 
-function users_api_backup_payload_contains_photo_references(mixed $value, string $parentKey = ''): bool
+/**
+ * @return array<int, string>
+ */
+function users_api_backup_existing_photo_storage_keys(PDO $pdo): array
 {
-    $photoReferenceKeys = [
-        'household_photo_id' => true,
-        'head_photo_id' => true,
-        'profile_photo_id' => true,
-    ];
-    $uuidPattern = '/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i';
-
-    if (is_array($value)) {
-        foreach ($value as $key => $childValue) {
-            $normalizedKey = strtolower(trim((string) $key));
-            if (isset($photoReferenceKeys[$normalizedKey])
-                && preg_match($uuidPattern, trim((string) $childValue)) === 1) {
-                return true;
-            }
-            if (users_api_backup_payload_contains_photo_references($childValue, $normalizedKey)) {
-                return true;
-            }
+    $photoTable = '';
+    foreach (users_api_backup_table_names($pdo) as $tableName) {
+        if (strcasecmp($tableName, 'registration_photos') === 0) {
+            $photoTable = $tableName;
+            break;
         }
-        return false;
+    }
+    if ($photoTable === '') {
+        return [];
     }
 
-    if (!is_string($value) || $value === '') {
-        return false;
+    $stmt = $pdo->query(
+        'SELECT DISTINCT `storage_key` FROM ' . users_api_quote_identifier($photoTable)
+        . " WHERE `storage_key` <> ''"
+    );
+    $rawKeys = $stmt ? ($stmt->fetchAll(PDO::FETCH_COLUMN) ?: []) : [];
+    $keys = [];
+    foreach ($rawKeys as $value) {
+        $storageKey = trim((string) $value);
+        if (users_api_backup_is_valid_storage_key($storageKey)) {
+            $keys[] = $storageKey;
+        }
     }
-    if (isset($photoReferenceKeys[strtolower($parentKey)])
-        && preg_match($uuidPattern, trim($value)) === 1) {
-        return true;
-    }
-
-    return preg_match(
-        '/"(?:household_photo_id|head_photo_id|profile_photo_id)"\s*:\s*"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"/i',
-        $value
-    ) === 1;
+    return array_values(array_unique($keys));
 }
 
 /**
- * @return array<string, mixed>
+ * @param array<string, array{columns:array<int, string>,rows:array<int, array<string, mixed>>,row_count:int}> $tablePayload
+ * @return array{count:int,total_bytes:int,files:array<int, array<string, mixed>>,source_map:array<string, string>}
  */
-function users_api_backup_export_payload(PDO $pdo, ?int $scopeYear = null): array
+function users_api_backup_prepare_photo_bundle(array $tablePayload): array
+{
+    $referencedPhotoIds = users_api_backup_collect_table_photo_references($tablePayload);
+    $photoRows = is_array($tablePayload['registration_photos']['rows'] ?? null)
+        ? $tablePayload['registration_photos']['rows']
+        : [];
+
+    $photoRowsById = [];
+    foreach ($photoRows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $rawPhotoId = trim((string) ($row['photo_id'] ?? ''));
+        try {
+            $photoId = reg_photo_normalize_id($rawPhotoId, false);
+        } catch (Throwable $exception) {
+            users_api_error(422, 'Backup cannot be completed because a registration_photos row has an invalid photo ID.');
+        }
+        $photoRowsById[$photoId] = $row;
+    }
+
+    foreach ($referencedPhotoIds as $referencedPhotoId) {
+        if (!isset($photoRowsById[$referencedPhotoId])) {
+            users_api_error(
+                422,
+                'Backup cannot be completed because a household record references a photo (' . $referencedPhotoId . ') that is missing from registration_photos.'
+            );
+        }
+    }
+
+    if ($photoRowsById === []) {
+        return [
+            'count' => 0,
+            'total_bytes' => 0,
+            'files' => [],
+            'source_map' => [],
+        ];
+    }
+
+    try {
+        reg_photo_storage_directory();
+    } catch (Throwable $exception) {
+        users_api_error(500, 'Private household photo storage is unavailable on this server.');
+    }
+
+    $manifestFiles = [];
+    $sourceMap = [];
+    $seenArchiveHashes = [];
+    $totalBytes = 0;
+
+    foreach ($photoRowsById as $photoId => $row) {
+        $storageKey = trim((string) ($row['storage_key'] ?? ''));
+        $householdCode = trim((string) ($row['household_code'] ?? ''));
+        $householdLabel = $householdCode !== '' ? $householdCode : 'household';
+        if (!users_api_backup_is_valid_storage_key($storageKey)) {
+            users_api_error(
+                422,
+                'Backup cannot be completed because photo ' . $photoId . ' (' . $householdLabel . ') has an invalid storage key.'
+            );
+        }
+
+        try {
+            $sourcePath = reg_photo_storage_path($storageKey);
+        } catch (Throwable $exception) {
+            users_api_error(500, 'Unable to resolve private storage path for photo ' . $photoId . '.');
+        }
+
+        if (!is_file($sourcePath) || !is_readable($sourcePath)) {
+            users_api_error(
+                422,
+                'Backup cannot be completed because private household photo file for ' . $householdLabel . ' (' . $photoId . ') is missing from server storage.'
+            );
+        }
+
+        $fileSizeValue = @filesize($sourcePath);
+        $fileSize = is_int($fileSizeValue) ? $fileSizeValue : 0;
+        if ($fileSize <= 0 || $fileSize > REG_PHOTO_MAX_STORED_BYTES) {
+            users_api_error(
+                422,
+                'Backup cannot be completed because private household photo file for ' . $householdLabel . ' (' . $photoId . ') is empty or exceeds the maximum photo size.'
+            );
+        }
+
+        $actualSha256 = strtolower((string) (@hash_file('sha256', $sourcePath) ?: ''));
+        if (preg_match('/^[0-9a-f]{64}$/', $actualSha256) !== 1) {
+            users_api_error(500, 'Unable to verify checksum for household photo ' . $photoId . '.');
+        }
+
+        $expectedSha256 = strtolower(trim((string) ($row['sha256'] ?? '')));
+        if ($expectedSha256 !== '' && !hash_equals($expectedSha256, $actualSha256)) {
+            users_api_error(
+                422,
+                'Backup cannot be completed because private household photo file for ' . $householdLabel . ' (' . $photoId . ') failed integrity verification.'
+            );
+        }
+
+        $archivePath = USERS_API_BACKUP_ARCHIVE_PHOTOS_PREFIX . $storageKey;
+        if (isset($seenArchiveHashes[$archivePath]) && !hash_equals($seenArchiveHashes[$archivePath], $actualSha256)) {
+            users_api_error(422, 'Backup cannot be completed because duplicate photo storage keys have conflicting contents.');
+        }
+
+        if (!isset($sourceMap[$archivePath])) {
+            $sourceMap[$archivePath] = $sourcePath;
+            $seenArchiveHashes[$archivePath] = $actualSha256;
+            $totalBytes += $fileSize;
+        }
+
+        $manifestFiles[] = [
+            'photo_id' => $photoId,
+            'subject_type' => trim((string) ($row['subject_type'] ?? '')),
+            'household_code' => $householdCode,
+            'storage_key' => $storageKey,
+            'archive_path' => $archivePath,
+            'mime_type' => trim((string) ($row['mime_type'] ?? 'image/jpeg')) ?: 'image/jpeg',
+            'size_bytes' => $fileSize,
+            'sha256' => $actualSha256,
+        ];
+    }
+
+    return [
+        'count' => count($manifestFiles),
+        'total_bytes' => $totalBytes,
+        'files' => $manifestFiles,
+        'source_map' => $sourceMap,
+    ];
+}
+
+/**
+ * @return array{payload:array<string, mixed>,photo_bundle:array{count:int,total_bytes:int,files:array<int, array<string, mixed>>,source_map:array<string, string>}}
+ */
+function users_api_backup_export_bundle(PDO $pdo, ?int $scopeYear = null): array
 {
     $tablePayload = users_api_backup_table_payload($pdo);
     if ($scopeYear !== null) {
@@ -2209,40 +2579,92 @@ function users_api_backup_export_payload(PDO $pdo, ?int $scopeYear = null): arra
         users_api_error(422, 'No household records were found for backup year ' . $scopeYear . '.');
     }
 
+    $photoBundle = users_api_backup_prepare_photo_bundle($tablePayload);
     $yearsIncluded = users_api_backup_payload_years($tablePayload);
     $scope = $scopeYear !== null ? 'household_records_selected_year' : 'household_records';
 
-    return [
-        'backup_version' => 1,
+    $payload = [
+        'backup_version' => 2,
+        'archive_format' => 'zip',
         'created_at' => gmdate('c'),
         'database' => users_api_backup_database_name($pdo),
         'scope' => $scope,
         'selected_year' => $scopeYear,
         'years_included' => $yearsIncluded,
         'included_tables' => array_keys($tablePayload),
+        'photos' => [
+            'count' => (int) ($photoBundle['count'] ?? 0),
+            'total_bytes' => (int) ($photoBundle['total_bytes'] ?? 0),
+            'files' => is_array($photoBundle['files'] ?? null) ? $photoBundle['files'] : [],
+        ],
         'tables' => $tablePayload,
+    ];
+
+    return [
+        'payload' => $payload,
+        'photo_bundle' => $photoBundle,
     ];
 }
 
 /**
  * @return array<string, mixed>
  */
+function users_api_backup_export_payload(PDO $pdo, ?int $scopeYear = null): array
+{
+    return users_api_backup_export_bundle($pdo, $scopeYear)['payload'];
+}
+
+/**
+ * @return array<string, mixed>
+ */
+function users_api_backup_generate_file_name(string $directory, ?int $scopeYear = null): string
+{
+    try {
+        $now = new DateTimeImmutable('now', new DateTimeZone('Asia/Manila'));
+        $timestamp = $now->format('Y-m-d_H-i');
+    } catch (Throwable $exception) {
+        $timestamp = gmdate('Y-m-d_H-i', time() + (8 * 3600));
+    }
+
+    $scopeSegment = $scopeYear !== null ? (string) $scopeYear : 'All-Years';
+    $baseName = 'Household-Backup_' . $scopeSegment . '_' . $timestamp;
+    $candidate = $baseName . '.zip';
+    $suffix = 2;
+
+    while (is_file($directory . DIRECTORY_SEPARATOR . $candidate)) {
+        $candidate = $baseName . '-' . $suffix . '.zip';
+        $suffix++;
+        if ($suffix > 999) {
+            $fallbackToken = str_replace('.', '', uniqid('', true));
+            $candidate = $baseName . '-' . $fallbackToken . '.zip';
+            break;
+        }
+    }
+
+    return $candidate;
+}
+
 function users_api_backup_create(PDO $pdo, ?int $scopeYear = null): array
 {
-    if (users_api_backup_has_attached_registration_photos($pdo)) {
+    if (!users_api_backup_zip_supported()) {
         users_api_error(
-            422,
-            'Backup is blocked because household photos exist and this JSON backup version cannot include private image files yet.'
+            500,
+            'PHP ZIP extension (ZipArchive) is not enabled on this server. Enable the zip extension in PHP Configuration to create household backups.'
         );
     }
+
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(180);
+    }
+
     $directory = users_api_backup_ensure_directory();
-    $backupPayload = users_api_backup_export_payload($pdo, $scopeYear);
-    if (users_api_backup_payload_contains_photo_references($backupPayload)) {
-        users_api_error(
-            422,
-            'Backup is blocked because household records contain photo references that this JSON backup version cannot preserve.'
-        );
-    }
+    $bundle = users_api_backup_export_bundle($pdo, $scopeYear);
+    $backupPayload = $bundle['payload'];
+    $photoBundle = $bundle['photo_bundle'];
+    $photoSourceMap = is_array($photoBundle['source_map'] ?? null) ? $photoBundle['source_map'] : [];
+    $photoCount = (int) ($photoBundle['count'] ?? 0);
+    $photoBytes = (int) ($photoBundle['total_bytes'] ?? 0);
+
     $encoded = json_encode(
         $backupPayload,
         JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_INVALID_UTF8_SUBSTITUTE
@@ -2251,19 +2673,75 @@ function users_api_backup_create(PDO $pdo, ?int $scopeYear = null): array
         users_api_error(500, 'Unable to encode backup file.');
     }
 
-    $token = '';
+    $fileName = users_api_backup_generate_file_name($directory, $scopeYear);
+    $absolutePath = $directory . DIRECTORY_SEPARATOR . $fileName;
     try {
-        $token = bin2hex(random_bytes(4));
+        $tmpSuffix = bin2hex(random_bytes(4));
     } catch (Throwable $exception) {
-        $token = str_replace('.', '', uniqid('', true));
+        $tmpSuffix = str_replace('.', '', uniqid('', true));
     }
-    $scopePrefix = $scopeYear !== null ? 'year-' . $scopeYear . '-' : 'all-years-';
-    $fileName = 'hims-backup-' . $scopePrefix . gmdate('Ymd-His') . '-' . $token . '.json';
-    $absolutePath = $directory . '/' . $fileName;
+    $tmpZipPath = $directory . DIRECTORY_SEPARATOR . '.' . $fileName . '.' . $tmpSuffix . '.tmp';
 
-    $writtenBytes = @file_put_contents($absolutePath, $encoded, LOCK_EX);
-    if (!is_int($writtenBytes) || $writtenBytes <= 0) {
-        users_api_error(500, 'Unable to write backup file.');
+    $zip = new ZipArchive();
+    $openResult = $zip->open($tmpZipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE);
+    if ($openResult !== true) {
+        @unlink($tmpZipPath);
+        users_api_error(500, 'Unable to create ZIP backup archive on this server.');
+    }
+
+    $zipOpen = true;
+    try {
+        if (!$zip->addFromString(USERS_API_BACKUP_ARCHIVE_DATA_ENTRY, $encoded)) {
+            throw new RuntimeException('Unable to write backup.json into ZIP archive.');
+        }
+
+        $queuedInBatch = 0;
+        foreach ($photoSourceMap as $archivePath => $sourcePath) {
+            if (!$zip->addFile((string) $sourcePath, (string) $archivePath)) {
+                throw new RuntimeException('Unable to add household photo file into ZIP archive.');
+            }
+            if (method_exists($zip, 'setCompressionName')) {
+                @$zip->setCompressionName((string) $archivePath, ZipArchive::CM_STORE);
+            }
+            $queuedInBatch++;
+            if ($queuedInBatch >= USERS_API_BACKUP_ZIP_BATCH_SIZE) {
+                if (!$zip->close()) {
+                    $zipOpen = false;
+                    throw new RuntimeException('Unable to flush household photos to ZIP archive.');
+                }
+                $zipOpen = false;
+                if ($zip->open($tmpZipPath) !== true) {
+                    throw new RuntimeException('Unable to reopen ZIP archive during photo batching.');
+                }
+                $zipOpen = true;
+                $queuedInBatch = 0;
+            }
+        }
+
+        if (!$zip->close()) {
+            $zipOpen = false;
+            throw new RuntimeException('Unable to finalize ZIP backup archive.');
+        }
+        $zipOpen = false;
+
+        if (!is_file($tmpZipPath)) {
+            throw new RuntimeException('Finalized ZIP backup archive was not found.');
+        }
+        $writtenBytesValue = @filesize($tmpZipPath);
+        $writtenBytes = is_int($writtenBytesValue) ? $writtenBytesValue : 0;
+        if ($writtenBytes <= 0) {
+            throw new RuntimeException('Finalized ZIP backup archive is empty.');
+        }
+        if (!@rename($tmpZipPath, $absolutePath)) {
+            throw new RuntimeException('Unable to move finalized ZIP backup archive into backup storage.');
+        }
+    } catch (Throwable $exception) {
+        if ($zipOpen) {
+            @$zip->close();
+        }
+        @unlink($tmpZipPath);
+        error_log('[users-api][run_backup] ' . $exception->getMessage());
+        users_api_error(500, 'Unable to write ZIP backup file.');
     }
 
     $modifiedValue = @filemtime($absolutePath);
@@ -2273,6 +2751,7 @@ function users_api_backup_create(PDO $pdo, ?int $scopeYear = null): array
 
     return [
         'file_name' => $fileName,
+        'archive_format' => 'zip',
         'size_bytes' => $writtenBytes,
         'size_label' => users_api_backup_human_size($writtenBytes),
         'created_at' => $createdAt,
@@ -2281,6 +2760,8 @@ function users_api_backup_create(PDO $pdo, ?int $scopeYear = null): array
         'selected_year' => $scopeYear,
         'years_included' => is_array($backupPayload['years_included'] ?? null) ? $backupPayload['years_included'] : [],
         'included_tables' => is_array($backupPayload['included_tables'] ?? null) ? $backupPayload['included_tables'] : [],
+        'photo_count' => $photoCount,
+        'photo_bytes' => $photoBytes,
     ];
 }
 
@@ -2302,9 +2783,263 @@ function users_api_backup_decode_payload(string $raw): array
 }
 
 /**
- * @return array{file_name:string,size_bytes:int,payload:array<string,mixed>}
+ * @return array{size_bytes:int,sha256:string}
  */
-function users_api_uploaded_backup_file(): array
+function users_api_backup_validate_jpeg_bytes(string $bytes, string $expectedSha256, string $label): array
+{
+    $size = strlen($bytes);
+    if ($size <= 0 || $size > REG_PHOTO_MAX_STORED_BYTES) {
+        users_api_error(422, 'Bundled household photo (' . $label . ') is empty or exceeds the 1 MB stored photo limit.');
+    }
+
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $detectedMime = strtolower((string) $finfo->buffer($bytes));
+    if ($detectedMime !== 'image/jpeg') {
+        users_api_error(422, 'Bundled household photo (' . $label . ') is not a valid JPEG image.');
+    }
+
+    $dimensions = @getimagesizefromstring($bytes);
+    $width = is_array($dimensions) ? (int) ($dimensions[0] ?? 0) : 0;
+    $height = is_array($dimensions) ? (int) ($dimensions[1] ?? 0) : 0;
+    if ($width <= 0 || $height <= 0) {
+        users_api_error(422, 'Bundled household photo (' . $label . ') is corrupted or unreadable.');
+    }
+
+    $actualSha256 = strtolower(hash('sha256', $bytes));
+    $normalizedExpected = strtolower(trim($expectedSha256));
+    if ($normalizedExpected !== '' && !hash_equals($normalizedExpected, $actualSha256)) {
+        users_api_error(422, 'Bundled household photo (' . $label . ') failed integrity verification (SHA-256 mismatch).');
+    }
+
+    return [
+        'size_bytes' => $size,
+        'sha256' => $actualSha256,
+    ];
+}
+
+/**
+ * @return array{payload:array<string, mixed>,photo_entries:array<string, array{storage_key:string,archive_path:string,sha256:string,size_bytes:int,photo_ids:array<int, string>}>}
+ */
+function users_api_backup_inspect_zip_upload(string $zipPath, bool $validatePhotoBytes = true): array
+{
+    if (!users_api_backup_zip_supported()) {
+        users_api_error(
+            500,
+            'PHP ZIP extension (ZipArchive) is not enabled on this server. Enable the zip extension to inspect or restore .zip backups.'
+        );
+    }
+
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        users_api_error(422, 'Uploaded .zip file is not a valid ZIP archive.');
+    }
+
+    try {
+        $entryCount = (int) $zip->numFiles;
+        if ($entryCount <= 0) {
+            users_api_error(422, 'Uploaded ZIP backup archive is empty.');
+        }
+        if ($entryCount > USERS_API_BACKUP_MAX_ARCHIVE_ENTRIES) {
+            users_api_error(422, 'Uploaded ZIP backup archive contains too many files.');
+        }
+
+        $dataEntryIndex = -1;
+        $zipPhotoEntries = [];
+        $totalUncompressedBytes = 0;
+
+        for ($index = 0; $index < $entryCount; $index++) {
+            $stat = $zip->statIndex($index);
+            if (!is_array($stat)) {
+                users_api_error(422, 'Uploaded ZIP backup archive contains an unreadable entry.');
+            }
+            $rawName = (string) ($stat['name'] ?? '');
+            $normalizedName = users_api_backup_normalize_zip_entry_name($rawName);
+            if ($normalizedName === '') {
+                users_api_error(422, 'Uploaded ZIP backup archive contains an unsafe file path.');
+            }
+
+            $entrySize = max(0, (int) ($stat['size'] ?? 0));
+            $totalUncompressedBytes += $entrySize;
+            if ($totalUncompressedBytes > USERS_API_BACKUP_MAX_ARCHIVE_UNCOMPRESSED_BYTES) {
+                users_api_error(422, 'Uploaded ZIP backup archive exceeds the maximum uncompressed size limit.');
+            }
+
+            if ($normalizedName === USERS_API_BACKUP_ARCHIVE_DATA_ENTRY) {
+                if ($dataEntryIndex !== -1) {
+                    users_api_error(422, 'Uploaded ZIP backup archive contains duplicate backup.json files.');
+                }
+                if ($entrySize <= 0 || $entrySize > USERS_API_BACKUP_MAX_JSON_BYTES) {
+                    users_api_error(422, 'backup.json inside the ZIP archive is empty or too large.');
+                }
+                $dataEntryIndex = $index;
+                continue;
+            }
+
+            if ($normalizedName === USERS_API_BACKUP_ARCHIVE_PHOTOS_PREFIX) {
+                if ($entrySize !== 0) {
+                    users_api_error(422, 'Uploaded ZIP backup archive contains an invalid photos directory entry.');
+                }
+                continue;
+            }
+
+            if (str_starts_with($normalizedName, USERS_API_BACKUP_ARCHIVE_PHOTOS_PREFIX)) {
+                $storageKey = substr($normalizedName, strlen(USERS_API_BACKUP_ARCHIVE_PHOTOS_PREFIX));
+                if (!users_api_backup_is_valid_storage_key($storageKey)) {
+                    users_api_error(422, 'Uploaded ZIP backup archive contains an unsupported file in photos/: ' . basename($normalizedName));
+                }
+                if (isset($zipPhotoEntries[$storageKey])) {
+                    users_api_error(422, 'Uploaded ZIP backup archive contains a duplicate photo file: ' . $storageKey);
+                }
+                if ($entrySize <= 0 || $entrySize > REG_PHOTO_MAX_STORED_BYTES) {
+                    users_api_error(422, 'Bundled household photo (' . $storageKey . ') is empty or exceeds the 1 MB photo size limit.');
+                }
+                $zipPhotoEntries[$storageKey] = [
+                    'index' => $index,
+                    'archive_path' => $normalizedName,
+                    'size_bytes' => $entrySize,
+                ];
+                continue;
+            }
+
+            users_api_error(422, 'Uploaded ZIP backup archive contains unexpected files: ' . basename($normalizedName));
+        }
+
+        if ($dataEntryIndex < 0) {
+            users_api_error(422, 'Uploaded ZIP backup archive is missing backup.json.');
+        }
+
+        $rawJson = $zip->getFromIndex($dataEntryIndex);
+        if (!is_string($rawJson) || trim($rawJson) === '') {
+            users_api_error(422, 'Unable to read backup.json from the uploaded ZIP archive.');
+        }
+        $payload = users_api_backup_decode_payload($rawJson);
+
+        $tablesNode = is_array($payload['tables'] ?? null) ? $payload['tables'] : [];
+        $referencedPhotoIds = users_api_backup_collect_table_photo_references($tablesNode);
+        $photoRows = is_array($tablesNode['registration_photos']['rows'] ?? null)
+            ? $tablesNode['registration_photos']['rows']
+            : [];
+
+        $manifestShaByKey = [];
+        if (is_array($payload['photos']['files'] ?? null)) {
+            foreach ($payload['photos']['files'] as $manifestItem) {
+                if (!is_array($manifestItem)) {
+                    continue;
+                }
+                $mKey = trim((string) ($manifestItem['storage_key'] ?? ''));
+                $mSha = strtolower(trim((string) ($manifestItem['sha256'] ?? '')));
+                if (users_api_backup_is_valid_storage_key($mKey) && preg_match('/^[0-9a-f]{64}$/', $mSha) === 1) {
+                    $manifestShaByKey[$mKey] = $mSha;
+                }
+            }
+        }
+
+        $photoRowById = [];
+        $validatedPhotoEntries = [];
+        foreach ($photoRows as $row) {
+            if (!is_array($row)) {
+                continue;
+            }
+            try {
+                $photoId = reg_photo_normalize_id($row['photo_id'] ?? '', false);
+            } catch (Throwable $exception) {
+                users_api_error(422, 'Backup archive contains an invalid photo_id in registration_photos.');
+            }
+            $state = strtolower(trim((string) ($row['state'] ?? '')));
+            $deletedAt = trim((string) ($row['deleted_at'] ?? ''));
+            $storageKey = trim((string) ($row['storage_key'] ?? ''));
+            if ($state !== 'attached' || $deletedAt !== '') {
+                users_api_error(422, 'Backup archive contains non-attached or deleted photo rows that cannot be restored.');
+            }
+            if (!users_api_backup_is_valid_storage_key($storageKey)) {
+                users_api_error(422, 'Backup archive contains an invalid storage_key in registration_photos.');
+            }
+            if (!isset($zipPhotoEntries[$storageKey])) {
+                users_api_error(422, 'Backup archive is incomplete: missing bundled image file for photo ' . $photoId . '.');
+            }
+
+            $rowSha = strtolower(trim((string) ($row['sha256'] ?? '')));
+            if ($rowSha !== '' && preg_match('/^[0-9a-f]{64}$/', $rowSha) !== 1) {
+                users_api_error(422, 'Backup archive contains an invalid SHA-256 checksum for photo ' . $photoId . '.');
+            }
+            if ($rowSha !== '' && isset($manifestShaByKey[$storageKey]) && !hash_equals($rowSha, $manifestShaByKey[$storageKey])) {
+                users_api_error(422, 'Backup archive photo checksum mismatch between table data and manifest for photo ' . $photoId . '.');
+            }
+            $expectedSha = $rowSha !== '' ? $rowSha : ($manifestShaByKey[$storageKey] ?? '');
+
+            $photoRowById[$photoId] = $row;
+            if (!isset($validatedPhotoEntries[$storageKey])) {
+                $validatedPhotoEntries[$storageKey] = [
+                    'storage_key' => $storageKey,
+                    'archive_path' => (string) $zipPhotoEntries[$storageKey]['archive_path'],
+                    'sha256' => $expectedSha,
+                    'size_bytes' => (int) $zipPhotoEntries[$storageKey]['size_bytes'],
+                    'photo_ids' => [$photoId],
+                ];
+            } else {
+                if (
+                    $expectedSha !== ''
+                    && $validatedPhotoEntries[$storageKey]['sha256'] !== ''
+                    && !hash_equals($validatedPhotoEntries[$storageKey]['sha256'], $expectedSha)
+                ) {
+                    users_api_error(422, 'Backup archive contains conflicting checksums for photo file ' . $storageKey . '.');
+                }
+                if ($validatedPhotoEntries[$storageKey]['sha256'] === '' && $expectedSha !== '') {
+                    $validatedPhotoEntries[$storageKey]['sha256'] = $expectedSha;
+                }
+                $validatedPhotoEntries[$storageKey]['photo_ids'][] = $photoId;
+            }
+        }
+
+        foreach ($referencedPhotoIds as $referencedPhotoId) {
+            if (!isset($photoRowById[$referencedPhotoId])) {
+                users_api_error(
+                    422,
+                    'Backup archive is incomplete: a household record references photo ' . $referencedPhotoId . ' that is not included in registration_photos.'
+                );
+            }
+        }
+
+        foreach (array_keys($zipPhotoEntries) as $archiveStorageKey) {
+            if (!isset($validatedPhotoEntries[$archiveStorageKey])) {
+                users_api_error(
+                    422,
+                    'Backup archive contains an unreferenced image file in photos/: ' . $archiveStorageKey
+                );
+            }
+        }
+
+        if ($validatePhotoBytes) {
+            foreach ($validatedPhotoEntries as $storageKey => $photoEntry) {
+                $zipEntry = $zipPhotoEntries[$storageKey];
+                $photoBytes = $zip->getFromIndex((int) $zipEntry['index']);
+                if (!is_string($photoBytes) || $photoBytes === '') {
+                    users_api_error(422, 'Unable to read bundled household photo (' . $storageKey . ') from the ZIP archive.');
+                }
+                $verified = users_api_backup_validate_jpeg_bytes(
+                    $photoBytes,
+                    (string) ($photoEntry['sha256'] ?? ''),
+                    $storageKey
+                );
+                $validatedPhotoEntries[$storageKey]['sha256'] = $verified['sha256'];
+                $validatedPhotoEntries[$storageKey]['size_bytes'] = $verified['size_bytes'];
+                unset($photoBytes);
+            }
+        }
+
+        return [
+            'payload' => $payload,
+            'photo_entries' => $validatedPhotoEntries,
+        ];
+    } finally {
+        @$zip->close();
+    }
+}
+
+/**
+ * @return array{file_name:string,archive_format:string,size_bytes:int,tmp_path:string,payload:array<string,mixed>,photo_entries:array<string, array{storage_key:string,archive_path:string,sha256:string,size_bytes:int,photo_ids:array<int, string>}>}
+ */
+function users_api_uploaded_backup_file(bool $previewOnly = false): array
 {
     $file = $_FILES['backup_file'] ?? null;
     if (!is_array($file)) {
@@ -2336,7 +3071,37 @@ function users_api_uploaded_backup_file(): array
 
     $fileName = users_api_backup_normalized_file_name($file['name'] ?? '', false);
     if ($fileName === '') {
-        users_api_error(422, 'Backup file must be a .json file.');
+        users_api_error(422, 'Backup file must be a .zip or .json file.');
+    }
+
+    $extension = users_api_backup_file_extension($fileName);
+    $handle = @fopen($tmpPath, 'rb');
+    $magic = $handle ? (string) fread($handle, 4) : '';
+    if (is_resource($handle)) {
+        fclose($handle);
+    }
+    $isZipMagic = in_array($magic, ["PK\x03\x04", "PK\x05\x06", "PK\x07\x08"], true);
+
+    if ($extension === 'zip') {
+        if (!$isZipMagic) {
+            users_api_error(422, 'Selected .zip file is not a valid ZIP archive.');
+        }
+        $inspected = users_api_backup_inspect_zip_upload($tmpPath, !$previewOnly);
+        return [
+            'file_name' => $fileName,
+            'archive_format' => 'zip',
+            'size_bytes' => $size,
+            'tmp_path' => $tmpPath,
+            'payload' => $inspected['payload'],
+            'photo_entries' => $inspected['photo_entries'],
+        ];
+    }
+
+    if ($isZipMagic) {
+        users_api_error(422, 'Selected file is a ZIP archive, not a JSON file. Rename it to .zip and try again.');
+    }
+    if ($size > USERS_API_BACKUP_MAX_JSON_BYTES) {
+        users_api_error(413, 'JSON backup file exceeds the maximum supported size.');
     }
 
     $raw = file_get_contents($tmpPath);
@@ -2346,8 +3111,92 @@ function users_api_uploaded_backup_file(): array
 
     return [
         'file_name' => $fileName,
+        'archive_format' => 'json',
         'size_bytes' => strlen($raw),
+        'tmp_path' => '',
         'payload' => users_api_backup_decode_payload($raw),
+        'photo_entries' => [],
+    ];
+}
+
+/**
+ * @param array<string, mixed> $uploadedBackup
+ * @return array<string, mixed>
+ */
+function users_api_backup_preview_summary(array $uploadedBackup): array
+{
+    $payload = is_array($uploadedBackup['payload'] ?? null) ? $uploadedBackup['payload'] : [];
+    $tablesNode = is_array($payload['tables'] ?? null) ? $payload['tables'] : [];
+    $allowlist = [];
+    foreach (users_api_backup_household_table_allowlist() as $tableName) {
+        $allowlist[strtolower($tableName)] = true;
+    }
+
+    $includedTables = [];
+    $totalRows = 0;
+    foreach ($tablesNode as $tableName => $tableData) {
+        $normalizedName = trim((string) $tableName);
+        if ($normalizedName === '' || !isset($allowlist[strtolower($normalizedName)]) || !is_array($tableData)) {
+            continue;
+        }
+        $includedTables[] = $normalizedName;
+        $rows = is_array($tableData['rows'] ?? null) ? $tableData['rows'] : [];
+        $count = count($rows);
+        if ($count === 0) {
+            $count = max(0, (int) ($tableData['row_count'] ?? 0));
+        }
+        $totalRows += $count;
+    }
+
+    if ($includedTables === []) {
+        users_api_error(422, 'Selected file does not contain restorable household tables.');
+    }
+
+    $householdRows = 0;
+    foreach (['households', 'registration_households'] as $tableName) {
+        $rows = is_array($tablesNode[$tableName]['rows'] ?? null) ? $tablesNode[$tableName]['rows'] : [];
+        $count = count($rows);
+        if ($count === 0) {
+            $count = max(0, (int) ($tablesNode[$tableName]['row_count'] ?? 0));
+        }
+        $householdRows += $count;
+    }
+
+    $rollovers = [];
+    $rolloverRows = is_array($tablesNode['registration_year_rollovers']['rows'] ?? null)
+        ? $tablesNode['registration_year_rollovers']['rows']
+        : [];
+    foreach ($rolloverRows as $row) {
+        if (!is_array($row)) {
+            continue;
+        }
+        $sourceYear = users_api_backup_normalize_year($row['source_year'] ?? null);
+        $targetYear = users_api_backup_normalize_year($row['target_year'] ?? null);
+        if ($sourceYear !== null && $targetYear !== null) {
+            $label = $sourceYear . '->' . $targetYear;
+            if (!in_array($label, $rollovers, true)) {
+                $rollovers[] = $label;
+            }
+        }
+    }
+    sort($rollovers, SORT_STRING);
+
+    $photoEntries = is_array($uploadedBackup['photo_entries'] ?? null) ? $uploadedBackup['photo_entries'] : [];
+    $photoRows = is_array($tablesNode['registration_photos']['rows'] ?? null)
+        ? $tablesNode['registration_photos']['rows']
+        : [];
+    $photoCount = $photoRows !== [] ? count($photoRows) : count($photoEntries);
+
+    return [
+        'file_name' => (string) ($uploadedBackup['file_name'] ?? ''),
+        'archive_format' => (string) ($uploadedBackup['archive_format'] ?? 'json'),
+        'created_at' => (string) ($payload['created_at'] ?? ''),
+        'years' => users_api_backup_payload_years($tablesNode),
+        'included_tables' => $includedTables,
+        'total_rows' => $totalRows,
+        'household_rows' => $householdRows,
+        'photo_count' => $photoCount,
+        'rollovers' => $rollovers,
     ];
 }
 
@@ -2383,35 +3232,212 @@ function users_api_backup_normalize_columns(array $columns): array
 }
 
 /**
- * @param array<string, mixed> $backupPayload
- * @return array{tables_restored:int,rows_restored:int}
+ * @param array<string, array{storage_key:string,archive_path:string,sha256:string,size_bytes:int,photo_ids:array<int, string>}> $photoEntries
+ * @return array{created_paths:array<int, string>,replaced_backups:array<int, array{dest:string,backup:string}>,staged_tmps:array<int, string>,written_count:int}
  */
-function users_api_backup_restore(PDO $pdo, array $backupPayload): array
+function users_api_backup_stage_and_place_photos(string $zipPath, array $photoEntries): array
 {
-    if (users_api_backup_has_attached_registration_photos($pdo)) {
-        users_api_error(
-            422,
-            'Restore is blocked because current household photos would be orphaned by this JSON-only backup format.'
-        );
+    $plan = [
+        'created_paths' => [],
+        'replaced_backups' => [],
+        'staged_tmps' => [],
+        'written_count' => 0,
+    ];
+
+    if ($photoEntries === []) {
+        return $plan;
     }
-    if (users_api_backup_payload_contains_photo_references($backupPayload)) {
-        users_api_error(
-            422,
-            'Restore is blocked because the backup contains photo references but no supported private photo bundle.'
-        );
+
+    if ($zipPath === '' || !is_file($zipPath)) {
+        throw new RuntimeException('Uploaded ZIP archive is no longer available for photo restore.');
     }
+
+    $storageDir = reg_photo_storage_directory();
+    $zip = new ZipArchive();
+    if ($zip->open($zipPath) !== true) {
+        throw new RuntimeException('Unable to reopen uploaded ZIP archive for photo restore.');
+    }
+
+    $stagedItems = [];
+    try {
+        foreach ($photoEntries as $storageKey => $photoEntry) {
+            $safeKey = (string) $storageKey;
+            $archivePath = (string) ($photoEntry['archive_path'] ?? '');
+            $expectedSha = strtolower(trim((string) ($photoEntry['sha256'] ?? '')));
+            $destPath = reg_photo_storage_path($safeKey);
+
+            if (is_file($destPath) && is_readable($destPath) && $expectedSha !== '') {
+                $existingSha = strtolower((string) (@hash_file('sha256', $destPath) ?: ''));
+                if ($existingSha !== '' && hash_equals($expectedSha, $existingSha)) {
+                    continue;
+                }
+            }
+
+            $bytes = $zip->getFromName($archivePath);
+            if (!is_string($bytes) || $bytes === '') {
+                throw new RuntimeException('Unable to extract household photo from ZIP archive: ' . $safeKey);
+            }
+
+            users_api_backup_validate_jpeg_bytes($bytes, $expectedSha, $safeKey);
+
+            $tmpPath = $storageDir . DIRECTORY_SEPARATOR . '.restore-' . bin2hex(random_bytes(12)) . '.tmp';
+            $written = @file_put_contents($tmpPath, $bytes, LOCK_EX);
+            unset($bytes);
+            if (!is_int($written) || $written <= 0 || !is_file($tmpPath)) {
+                @unlink($tmpPath);
+                throw new RuntimeException('Unable to write temporary private photo file during restore.');
+            }
+            @chmod($tmpPath, 0640);
+            $plan['staged_tmps'][] = $tmpPath;
+            $stagedItems[] = [
+                'tmp' => $tmpPath,
+                'dest' => $destPath,
+            ];
+        }
+    } catch (Throwable $exception) {
+        @$zip->close();
+        users_api_backup_rollback_placed_photos($plan);
+        throw $exception;
+    }
+    @$zip->close();
+
+    try {
+        foreach ($stagedItems as $item) {
+            $tmpPath = (string) $item['tmp'];
+            $destPath = (string) $item['dest'];
+
+            if (is_file($destPath)) {
+                $backupPath = $storageDir . DIRECTORY_SEPARATOR . '.restore-bak-' . bin2hex(random_bytes(12)) . '.tmp';
+                if (!@rename($destPath, $backupPath)) {
+                    throw new RuntimeException('Unable to back up existing private photo before replacement.');
+                }
+                $plan['replaced_backups'][] = [
+                    'dest' => $destPath,
+                    'backup' => $backupPath,
+                ];
+            } else {
+                $plan['created_paths'][] = $destPath;
+            }
+
+            if (!@rename($tmpPath, $destPath)) {
+                throw new RuntimeException('Unable to move restored private photo into place.');
+            }
+            $plan['written_count']++;
+        }
+        $plan['staged_tmps'] = [];
+    } catch (Throwable $exception) {
+        users_api_backup_rollback_placed_photos($plan);
+        throw $exception;
+    }
+
+    return $plan;
+}
+
+/**
+ * @param array{created_paths:array<int, string>,replaced_backups:array<int, array{dest:string,backup:string}>,staged_tmps:array<int, string>,written_count:int} $plan
+ */
+function users_api_backup_rollback_placed_photos(array $plan): void
+{
+    foreach ($plan['staged_tmps'] ?? [] as $tmpPath) {
+        if (is_string($tmpPath) && $tmpPath !== '' && is_file($tmpPath)) {
+            @unlink($tmpPath);
+        }
+    }
+    foreach ($plan['created_paths'] ?? [] as $createdPath) {
+        if (is_string($createdPath) && $createdPath !== '' && is_file($createdPath)) {
+            @unlink($createdPath);
+        }
+    }
+    foreach (array_reverse($plan['replaced_backups'] ?? []) as $entry) {
+        $destPath = (string) ($entry['dest'] ?? '');
+        $backupPath = (string) ($entry['backup'] ?? '');
+        if ($destPath !== '' && is_file($destPath)) {
+            @unlink($destPath);
+        }
+        if ($backupPath !== '' && is_file($backupPath) && $destPath !== '') {
+            @rename($backupPath, $destPath);
+        }
+    }
+}
+
+/**
+ * @param array{created_paths:array<int, string>,replaced_backups:array<int, array{dest:string,backup:string}>,staged_tmps:array<int, string>,written_count:int} $plan
+ * @param array<int, string> $existingStorageKeys
+ * @param array<int, string> $restoredStorageKeys
+ */
+function users_api_backup_commit_placed_photos(array $plan, array $existingStorageKeys, array $restoredStorageKeys): void
+{
+    foreach ($plan['replaced_backups'] ?? [] as $entry) {
+        $backupPath = (string) ($entry['backup'] ?? '');
+        if ($backupPath !== '' && is_file($backupPath)) {
+            @unlink($backupPath);
+        }
+    }
+
+    $restoredLookup = array_fill_keys($restoredStorageKeys, true);
+    $obsoleteKeys = [];
+    foreach ($existingStorageKeys as $existingKey) {
+        if (!isset($restoredLookup[$existingKey])) {
+            $obsoleteKeys[] = $existingKey;
+        }
+    }
+
+    if ($obsoleteKeys !== []) {
+        reg_photo_delete_storage_keys($obsoleteKeys);
+    }
+}
+
+/**
+ * @param array<string, mixed> $uploadedBackup
+ * @return array{tables_restored:int,rows_restored:int,photos_restored:int,archive_format:string}
+ */
+function users_api_backup_restore(PDO $pdo, array $uploadedBackup): array
+{
+    if (function_exists('set_time_limit')) {
+        @set_time_limit(180);
+    }
+
+    $isEnvelope = array_key_exists('payload', $uploadedBackup) && is_array($uploadedBackup['payload']);
+    $backupPayload = $isEnvelope ? $uploadedBackup['payload'] : $uploadedBackup;
+    $archiveFormat = $isEnvelope
+        ? strtolower(trim((string) ($uploadedBackup['archive_format'] ?? 'json')))
+        : 'json';
+    $zipTmpPath = $isEnvelope ? (string) ($uploadedBackup['tmp_path'] ?? '') : '';
+    $photoEntries = ($isEnvelope && is_array($uploadedBackup['photo_entries'] ?? null))
+        ? $uploadedBackup['photo_entries']
+        : [];
+
+    if ($archiveFormat !== 'zip') {
+        $hasPhotoRows = is_array($backupPayload['tables']['registration_photos']['rows'] ?? null)
+            && $backupPayload['tables']['registration_photos']['rows'] !== [];
+        if ($hasPhotoRows || users_api_backup_payload_contains_photo_references($backupPayload)) {
+            users_api_error(
+                422,
+                'Restore is blocked because this JSON-only backup references household photos without bundled image files. Please restore from a .zip backup archive instead.'
+            );
+        }
+    }
+
     $tablesNode = $backupPayload['tables'] ?? null;
     if (!is_array($tablesNode) || $tablesNode === []) {
         users_api_error(422, 'Backup file does not contain restorable table data.');
     }
 
     $existingTables = users_api_backup_existing_scope_table_map($pdo);
+    $backupHasPhotoTableRows = is_array($tablesNode['registration_photos']['rows'] ?? null)
+        && $tablesNode['registration_photos']['rows'] !== [];
+    if (($photoEntries !== [] || $backupHasPhotoTableRows) && !isset($existingTables['registration_photos'])) {
+        reg_photo_bootstrap_table($pdo);
+        $existingTables = users_api_backup_existing_scope_table_map($pdo);
+    }
+
     if ($existingTables === []) {
         users_api_error(422, 'Current database has no household record tables that can be restored.');
     }
 
     users_api_backup_ensure_sync_procedures($pdo);
 
+    $existingStorageKeys = users_api_backup_existing_photo_storage_keys($pdo);
     $preparedTables = [];
     foreach ($tablesNode as $rawTableName => $tableData) {
         $tableName = trim((string) $rawTableName);
@@ -2454,9 +3480,24 @@ function users_api_backup_restore(PDO $pdo, array $backupPayload): array
         ];
     }
 
+    if (isset($existingTables['registration_photos'])) {
+        $photoTableName = $existingTables['registration_photos'];
+        if (!isset($preparedTables[$photoTableName])) {
+            // Clear existing registration_photos rows when restoring a legacy JSON backup
+            // that predates photos so no orphaned photo metadata or files remain.
+            $preparedTables[$photoTableName] = [
+                'columns' => [],
+                'rows' => [],
+            ];
+        }
+    }
+
     if ($preparedTables === []) {
         users_api_error(422, 'Backup file does not contain household record tables that can be restored.');
     }
+
+    $restoredStorageKeys = array_keys($photoEntries);
+    $photoPlan = users_api_backup_stage_and_place_photos($zipTmpPath, $photoEntries);
 
     $tablesRestored = 0;
     $rowsRestored = 0;
@@ -2522,12 +3563,21 @@ function users_api_backup_restore(PDO $pdo, array $backupPayload): array
                 // Best effort only.
             }
         }
+        users_api_backup_rollback_placed_photos($photoPlan);
         throw $exception;
     }
+
+    users_api_backup_commit_placed_photos($photoPlan, $existingStorageKeys, $restoredStorageKeys);
+
+    $photosRestoredCount = isset($existingTables['registration_photos'])
+        ? count((array) ($preparedTables[$existingTables['registration_photos']]['rows'] ?? []))
+        : count($photoEntries);
 
     return [
         'tables_restored' => $tablesRestored,
         'rows_restored' => $rowsRestored,
+        'photos_restored' => $photosRestoredCount,
+        'archive_format' => $archiveFormat,
     ];
 }
 
@@ -2548,8 +3598,8 @@ function users_api_backup_download_payload(array $fileMeta): array
     if ($sizeBytes <= 0) {
         users_api_error(500, 'Backup file is empty.');
     }
-    if ($sizeBytes > USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) {
-        users_api_error(413, 'Backup file is too large to download via API. Maximum supported size is ' . users_api_backup_human_size(USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) . '.');
+    if ($sizeBytes > USERS_API_BACKUP_MAX_BASE64_DOWNLOAD_BYTES) {
+        users_api_error(413, 'Backup file is too large for JSON download mode. Refresh the page to use direct binary download.');
     }
 
     $raw = file_get_contents($absolutePath);
@@ -2559,10 +3609,53 @@ function users_api_backup_download_payload(array $fileMeta): array
 
     return [
         'file_name' => $fileName,
-        'mime_type' => 'application/json',
+        'mime_type' => users_api_backup_mime_type_for_file($fileName),
         'size_bytes' => $sizeBytes,
         'content_base64' => base64_encode($raw),
     ];
+}
+
+/**
+ * @param array<string, mixed> $fileMeta
+ */
+function users_api_backup_stream_download(array $fileMeta): never
+{
+    $absolutePath = (string) ($fileMeta['absolute_path'] ?? '');
+    $fileName = users_api_backup_normalized_file_name($fileMeta['file_name'] ?? '');
+    if ($absolutePath === '' || $fileName === '' || !is_file($absolutePath) || !is_readable($absolutePath)) {
+        users_api_error(404, 'Backup file not found.');
+    }
+
+    $sizeValue = @filesize($absolutePath);
+    $sizeBytes = is_int($sizeValue) && $sizeValue > 0 ? $sizeValue : 0;
+    if ($sizeBytes <= 0) {
+        users_api_error(500, 'Backup file is empty.');
+    }
+    if ($sizeBytes > USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) {
+        users_api_error(413, 'Backup file is too large to download via API. Maximum supported size is ' . users_api_backup_human_size(USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) . '.');
+    }
+
+    if (function_exists('ini_set')) {
+        @ini_set('zlib.output_compression', 'Off');
+    }
+    while (ob_get_level() > 0) {
+        ob_end_clean();
+    }
+
+    http_response_code(200);
+    header('Content-Type: ' . users_api_backup_mime_type_for_file($fileName));
+    header('Content-Disposition: attachment; filename="' . $fileName . '"');
+    header('Content-Length: ' . $sizeBytes);
+    header('X-Backup-File-Name: ' . $fileName);
+    header('X-Content-Type-Options: nosniff');
+    header('Cache-Control: private, no-store, max-age=0');
+    header('Pragma: no-cache');
+
+    $streamed = @readfile($absolutePath);
+    if ($streamed === false) {
+        error_log('[users-api][download_backup] Failed streaming backup file: ' . $fileName);
+    }
+    exit;
 }
 
 function users_api_backup_restore_friendly_error(Throwable $exception): string
@@ -2570,6 +3663,21 @@ function users_api_backup_restore_friendly_error(Throwable $exception): string
     $message = strtolower(trim($exception->getMessage()));
     if ($message === '') {
         return 'Restore failed: backup file may be incompatible with current database schema.';
+    }
+
+    if (
+        strpos($message, 'private photo storage') !== false
+        || strpos($message, 'private photo') !== false
+    ) {
+        return 'Restore failed: private household photo storage directory is unavailable or not writable on this server.';
+    }
+
+    if (
+        strpos($message, 'zip archive') !== false
+        || strpos($message, 'ziparchive') !== false
+        || strpos($message, 'extract household photo') !== false
+    ) {
+        return 'Restore failed: unable to read or extract the uploaded .zip backup archive.';
     }
 
     if (
@@ -3160,25 +4268,32 @@ try {
 
         $backupMeta = users_api_backup_create($pdo, $backupYear);
         $fileName = (string) ($backupMeta['file_name'] ?? '');
+        $photoCount = (int) ($backupMeta['photo_count'] ?? 0);
         $scopeLabel = $backupYear !== null ? 'selected_year' : 'all_years';
+        $photoSummary = $photoCount > 0
+            ? ' (' . $photoCount . ' ' . ($photoCount === 1 ? 'photo' : 'photos') . ' included)'
+            : '';
         $responseMessage = $backupYear !== null
-            ? 'Household backup for year ' . $backupYear . ' completed successfully.'
-            : 'Household backup for all years completed successfully.';
+            ? 'Household ZIP backup for year ' . $backupYear . ' completed successfully' . $photoSummary . '.'
+            : 'Household ZIP backup for all years completed successfully' . $photoSummary . '.';
 
         users_api_audit_log(
             $authUser,
             'settings_backup_created',
             'created',
-            'Created household records backup file.',
+            'Created household records ZIP backup archive.',
             'backup',
             $fileName,
             [
                 'file_name' => $fileName,
+                'archive_format' => (string) ($backupMeta['archive_format'] ?? 'zip'),
                 'scope' => 'household_records',
                 'scope_mode' => $scopeLabel,
                 'selected_year' => $backupYear,
                 'years_included' => is_array($backupMeta['years_included'] ?? null) ? $backupMeta['years_included'] : [],
                 'size_bytes' => (int) ($backupMeta['size_bytes'] ?? 0),
+                'photo_count' => $photoCount,
+                'photo_bytes' => (int) ($backupMeta['photo_bytes'] ?? 0),
                 'created_at' => (string) ($backupMeta['created_at'] ?? ''),
                 'included_tables' => is_array($backupMeta['included_tables'] ?? null) ? $backupMeta['included_tables'] : [],
             ]
@@ -3204,6 +4319,44 @@ try {
             users_api_error(404, 'No backup file available for download.');
         }
 
+        $streamRaw = $payload['stream'] ?? false;
+        $shouldStream = $streamRaw === true
+            || $streamRaw === 1
+            || strtolower(trim((string) $streamRaw)) === 'true'
+            || strtolower(trim((string) $streamRaw)) === '1';
+
+        if ($shouldStream) {
+            $fileName = users_api_backup_normalized_file_name($selectedBackup['file_name'] ?? '');
+            $sizeBytes = (int) ($selectedBackup['size_bytes'] ?? 0);
+            if ($fileName === '' || !is_file((string) ($selectedBackup['absolute_path'] ?? ''))) {
+                users_api_error(404, 'Backup file not found.');
+            }
+            if ($sizeBytes > USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) {
+                users_api_error(
+                    413,
+                    'Backup file is too large to download via API. Maximum supported size is '
+                    . users_api_backup_human_size(USERS_API_BACKUP_MAX_DOWNLOAD_BYTES) . '.'
+                );
+            }
+
+            users_api_audit_log(
+                $authUser,
+                'settings_backup_downloaded',
+                'access',
+                'Downloaded household records backup file.',
+                'backup',
+                $fileName,
+                [
+                    'file_name' => $fileName,
+                    'archive_format' => (string) ($selectedBackup['archive_format'] ?? users_api_backup_file_extension($fileName)),
+                    'scope' => 'household_records',
+                    'size_bytes' => $sizeBytes,
+                ]
+            );
+
+            users_api_backup_stream_download($selectedBackup);
+        }
+
         $downloadPayload = users_api_backup_download_payload($selectedBackup);
         $fileName = (string) ($downloadPayload['file_name'] ?? '');
 
@@ -3216,6 +4369,7 @@ try {
             $fileName,
             [
                 'file_name' => $fileName,
+                'archive_format' => (string) ($selectedBackup['archive_format'] ?? users_api_backup_file_extension($fileName)),
                 'scope' => 'household_records',
                 'size_bytes' => (int) ($downloadPayload['size_bytes'] ?? 0),
             ]
@@ -3229,13 +4383,24 @@ try {
         ]);
     }
 
+    if ($action === 'preview_backup') {
+        users_api_require_role($requesterRole, [AUTH_ROLE_CAPTAIN]);
+
+        $uploadedBackup = users_api_uploaded_backup_file(true);
+        users_api_respond(200, [
+            'success' => true,
+            'preview' => users_api_backup_preview_summary($uploadedBackup),
+        ]);
+    }
+
     if ($action === 'restore_backup') {
         users_api_require_role($requesterRole, [AUTH_ROLE_CAPTAIN]);
 
         try {
-            $uploadedBackup = users_api_uploaded_backup_file();
-            $restoreResult = users_api_backup_restore($pdo, (array) ($uploadedBackup['payload'] ?? []));
+            $uploadedBackup = users_api_uploaded_backup_file(false);
+            $restoreResult = users_api_backup_restore($pdo, $uploadedBackup);
             $fileName = (string) ($uploadedBackup['file_name'] ?? '');
+            $photosRestored = (int) ($restoreResult['photos_restored'] ?? 0);
 
             $currentUserId = (int) ($authUser['id'] ?? 0);
             if ($currentUserId > 0) {
@@ -3252,21 +4417,27 @@ try {
                 is_array($authUser) ? $authUser : [],
                 'settings_backup_restored',
                 'updated',
-                'Restored household and resident data from backup file.',
+                'Restored household, resident, and photo data from backup file.',
                 'backup',
                 $fileName,
                 [
                     'file_name' => $fileName,
+                    'archive_format' => (string) ($restoreResult['archive_format'] ?? ($uploadedBackup['archive_format'] ?? 'json')),
                     'scope' => 'household_records',
                     'size_bytes' => (int) ($uploadedBackup['size_bytes'] ?? 0),
                     'tables_restored' => (int) ($restoreResult['tables_restored'] ?? 0),
                     'rows_restored' => (int) ($restoreResult['rows_restored'] ?? 0),
+                    'photos_restored' => $photosRestored,
                 ]
             );
 
+            $photoRestoreSummary = $photosRestored > 0
+                ? ' (' . $photosRestored . ' ' . ($photosRestored === 1 ? 'photo' : 'photos') . ' restored)'
+                : '';
+
             users_api_respond(200, [
                 'success' => true,
-                'message' => 'Household backup restore completed successfully.',
+                'message' => 'Household backup restore completed successfully' . $photoRestoreSummary . '.',
                 'data' => users_api_settings_payload($pdo, is_array($authUser) ? $authUser : []),
                 'restore' => $restoreResult,
             ]);

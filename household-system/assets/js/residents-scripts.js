@@ -1038,11 +1038,30 @@ const deleteResidentFromModal = async () => {
   }
 };
 
+const resetResidentModalTab = () => {
+  const firstTabBtn = document.getElementById('residentDetailsBasicTab');
+  if (!firstTabBtn) return;
+  if (window.bootstrap?.Tab) {
+    window.bootstrap.Tab.getOrCreateInstance(firstTabBtn).show();
+  }
+  const modalBody = residentDetailsModalEl?.querySelector('.resident-details-body');
+  if (modalBody) modalBody.scrollTop = 0;
+};
+
 const populateResidentModal = (details, loadErrorMessage = '') => {
+  const fullName = normalizeText(details.full_name) || 'Resident Details';
   const relation = normalizeText(details.relation_to_head) || '-';
   const residentLabel = normalizeText(details.resident_id) || '-';
   const householdLabel = normalizeText(details.household_id) || '-';
   const headerLine = `Relation: ${relation} | Resident ID: ${residentLabel} | Household: ${householdLabel}`;
+  setResidentText('rdHeaderName', fullName);
+  setResidentText('rdBadgeRelation', relation);
+  setResidentText('rdBadgeResidentId', residentLabel !== '-' ? `ID: ${residentLabel}` : 'ID: -');
+  setResidentText('rdBadgeHouseholdId', householdLabel !== '-' ? `Household: ${householdLabel}` : 'Household: -');
+  const limitedBadge = document.getElementById('rdBadgeLimited');
+  if (limitedBadge) {
+    limitedBadge.classList.toggle('d-none', !loadErrorMessage);
+  }
   setResidentText('rdRelation', loadErrorMessage ? `${headerLine} | Limited details` : headerLine);
   setResidentModalAvatar(details.profile_photo_id, details.full_name);
 
@@ -1122,6 +1141,7 @@ const openResidentDetails = async (residentId, row) => {
   activeResidentAction = buildResidentActionContext(details, rowData);
   setResidentActionButtonsState(Boolean(activeResidentAction));
   populateResidentModal(details, loadErrorMessage);
+  resetResidentModalTab();
   residentDetailsModal?.show();
 };
 
@@ -1130,6 +1150,7 @@ residentDeleteBtn?.addEventListener('click', () => {
   void deleteResidentFromModal();
 });
 residentDetailsModalEl?.addEventListener('hidden.bs.modal', () => {
+  if (restoreResidentDetailsAfterPhoto) return;
   activeResidentAction = null;
   setResidentActionButtonsState(false);
   setResidentModalAvatar('', '');

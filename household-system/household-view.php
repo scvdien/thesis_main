@@ -116,247 +116,257 @@ $pickerBottomSheetVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bo
         </div>
       </div>
 
-      <section class="hv-summary">
-        <div class="hv-pill hv-pill-record">
-          <div class="pill-head">
-            <div class="label">Record ID</div>
-            <i class="bi bi-upc-scan"></i>
-          </div>
-          <div class="value" id="hvId">-</div>
-        </div>
-        <div class="hv-pill hv-pill-status">
-          <div class="pill-head">
-            <div class="label">Status</div>
-            <i class="bi bi-patch-check"></i>
-          </div>
-          <div class="badge status" id="hvStatus">-</div>
-        </div>
-        <div class="hv-pill hv-pill-updated">
-          <div class="pill-head">
-            <div class="label">Last Updated</div>
-            <i class="bi bi-clock-history"></i>
-          </div>
-          <div class="value" id="hvUpdated">-</div>
-        </div>
-        <div class="hv-pill hv-pill-members">
-          <div class="pill-head">
-            <div class="label">Members</div>
-            <i class="bi bi-people"></i>
-          </div>
-          <div class="value" id="hvMembersCount">-</div>
-        </div>
-      </section>
+      <section class="hv-grid hv-workspace-stack">
+        <!-- UNIFIED HERO PROFILE + RECORD METADATA -->
+        <section class="hv-card hv-hero-card" id="hv-card-head" aria-label="Household head and record summary">
+          <div class="hv-hero-main">
+            <div class="hv-head-photo-frame">
+              <img id="hvHeadPhoto" class="hv-photo-image" alt="Household head" hidden>
+              <span id="hvHeadPhotoFallback" class="hv-photo-fallback" role="img" aria-label="No profile photo">
+                <i class="bi bi-person-fill" aria-hidden="true"></i>
+              </span>
+            </div>
 
-      <section class="hv-grid">
-        <div class="hv-card hv-card-primary" id="hv-card-head">
-          <div class="hv-head"><i class="bi bi-person-vcard"></i> Primary Information</div>
-          <div class="hv-primary-grid">
-            <aside class="hv-profile-rail" aria-label="Household head summary">
-              <div class="hv-head-photo-frame">
-                <img id="hvHeadPhoto" class="hv-photo-image" alt="Household head" hidden>
-                <span id="hvHeadPhotoFallback" class="hv-photo-fallback" role="img" aria-label="No profile photo">
-                  <i class="bi bi-person-fill" aria-hidden="true"></i>
+            <div class="hv-hero-identity">
+              <div class="hv-hero-eyebrow-row">
+                <span class="hv-hero-role-pill" id="hvHeadRelationship">-</span>
+                <span class="hv-hero-subtitle">Primary household representative</span>
+              </div>
+              <h5 class="hv-hero-name" id="hvHeadName">-</h5>
+              <div class="hv-profile-inline-meta" aria-label="Head quick profile">
+                <span class="hv-inline-fact">
+                  <i class="bi bi-calendar3" aria-hidden="true"></i>
+                  <span class="k">Age</span>
+                  <strong class="v" id="hvHeadAge">-</strong>
+                </span>
+                <span class="hv-inline-sep" aria-hidden="true">&middot;</span>
+                <span class="hv-inline-fact">
+                  <i class="bi bi-person" aria-hidden="true"></i>
+                  <strong class="v" id="hvHeadSex">-</strong>
+                </span>
+                <span class="hv-inline-sep" aria-hidden="true">&middot;</span>
+                <span class="hv-inline-fact">
+                  <i class="bi bi-heart" aria-hidden="true"></i>
+                  <strong class="v" id="hvHeadCivil">-</strong>
                 </span>
               </div>
-              <div class="hv-primary-copy hv-profile-copy">
-                <p class="hv-primary-label mb-1">Household Head</p>
-                <h5 class="mb-1" id="hvHeadName">-</h5>
-                <p class="hv-primary-note mb-0">Primary household representative</p>
-              </div>
-              <div class="hv-profile-stats">
-                <div class="hv-profile-stat">
-                  <span class="k"><i class="bi bi-calendar3" aria-hidden="true"></i> Age</span>
-                  <span class="v" id="hvHeadAge">-</span>
-                </div>
-                <div class="hv-profile-stat">
-                  <span class="k"><i class="bi bi-person" aria-hidden="true"></i> Sex</span>
-                  <span class="v" id="hvHeadSex">-</span>
-                </div>
-                <div class="hv-profile-stat">
-                  <span class="k"><i class="bi bi-heart" aria-hidden="true"></i> Civil Status</span>
-                  <span class="v" id="hvHeadCivil">-</span>
-                </div>
-                <div class="hv-profile-stat">
-                  <span class="k"><i class="bi bi-diagram-3" aria-hidden="true"></i> Relationship</span>
-                  <span class="v" id="hvHeadRelationship">-</span>
-                </div>
-              </div>
-            </aside>
+            </div>
 
-            <div class="hv-primary-content">
-              <section class="hv-primary-identity" aria-label="Contact and location">
-                <div class="hv-contact-block">
-                  <p class="hv-primary-group-title"><i class="bi bi-geo-alt" aria-hidden="true"></i> Contact &amp; Location</p>
-                  <div class="kv-grid hv-contact-grid">
-                    <div class="kv"><span class="k">Contact</span><span class="v" id="hvHeadContact">-</span></div>
-                    <div class="kv"><span class="k">Zone / Purok</span><span class="v" id="hvHeadZone">-</span></div>
-                    <div class="kv hv-address-kv"><span class="k">Full Address</span><span class="v" id="hvHeadAddress">-</span></div>
-                  </div>
-                </div>
-              </section>
-
-              <section class="hv-primary-group hv-primary-group-snapshot" aria-label="Household snapshot">
-                <p class="hv-primary-group-title"><i class="bi bi-house-door" aria-hidden="true"></i> Household Snapshot</p>
-                <div class="kv-grid hv-snapshot-grid">
-                  <div class="kv"><span class="k">Occupation</span><span class="v" id="hvPrimaryOccupation">-</span></div>
-                  <div class="kv"><span class="k">Children</span><span class="v" id="hvPrimaryChildren">-</span></div>
-                  <div class="kv"><span class="k">Ownership</span><span class="v" id="hvPrimaryOwnership">-</span></div>
-                  <div class="kv"><span class="k">House Type</span><span class="v" id="hvPrimaryHouseType">-</span></div>
-                </div>
-              </section>
+            <div class="hv-hero-meta" aria-label="Household record summary">
+              <div class="hv-hero-stat">
+                <span class="k"><i class="bi bi-upc-scan" aria-hidden="true"></i> Record ID</span>
+                <span class="v" id="hvId">-</span>
+              </div>
+              <div class="hv-hero-stat">
+                <span class="k"><i class="bi bi-patch-check" aria-hidden="true"></i> Status</span>
+                <span class="badge status" id="hvStatus">-</span>
+              </div>
+              <div class="hv-hero-stat">
+                <span class="k"><i class="bi bi-people" aria-hidden="true"></i> Members</span>
+                <span class="v" id="hvMembersCount">-</span>
+              </div>
+              <div class="hv-hero-stat">
+                <span class="k"><i class="bi bi-clock-history" aria-hidden="true"></i> Updated</span>
+                <span class="v" id="hvUpdated">-</span>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
 
-        <div class="hv-card" id="hv-card-details">
-          <div class="hv-head"><i class="bi bi-journal-text"></i> Complete Household Record</div>
-          <div class="accordion hv-accordion" id="hvAccordion">
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="hvHeadingOne">
-                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#hvCollapseOne" aria-expanded="true" aria-controls="hvCollapseOne">
-                  Personal Background
+        <!-- SINGLE TABBED WORKSPACE CARD -->
+        <section class="hv-card hv-workspace-card" id="hv-card-details" aria-label="Household record workspace">
+          <div class="hv-workspace-tabs-wrap">
+            <ul class="nav hv-workspace-tabs" id="hvWorkspaceTabs" role="tablist">
+              <li class="nav-item" role="presentation">
+                <button class="nav-link active" id="hvTabOverview" data-bs-toggle="tab" data-bs-target="#hvPaneOverview" type="button" role="tab" aria-controls="hvPaneOverview" aria-selected="true">
+                  <i class="bi bi-grid-1x2"></i><span>Overview</span>
                 </button>
-              </h2>
-              <div id="hvCollapseOne" class="accordion-collapse collapse show" aria-labelledby="hvHeadingOne" data-bs-parent="#hvAccordion">
-                <div class="accordion-body">
-                  <div class="kv-grid hv-personal-grid">
-                    <div class="kv"><span class="k">Birthday</span><span class="v" id="hvHeadBirthday">-</span></div>
-                    <div class="kv"><span class="k">Age</span><span class="v" id="hvHeadAgeInPersonal">-</span></div>
-                    <div class="kv"><span class="k">Citizenship</span><span class="v" id="hvHeadCitizenship">-</span></div>
-                    <div class="kv"><span class="k">Religion</span><span class="v" id="hvHeadReligion">-</span></div>
-                    <div class="kv"><span class="k">Blood Type</span><span class="v" id="hvHeadBlood">-</span></div>
-                    <div class="kv"><span class="k">Height</span><span class="v" id="hvHeadHeight">-</span></div>
-                    <div class="kv"><span class="k">Weight</span><span class="v" id="hvHeadWeight">-</span></div>
-                    <div class="kv"><span class="k">Pregnant</span><span class="v" id="hvHeadPregnant">-</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="hvTabPersonal" data-bs-toggle="tab" data-bs-target="#hvPanePersonal" type="button" role="tab" aria-controls="hvPanePersonal" aria-selected="false">
+                  <i class="bi bi-person"></i><span>Personal</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="hvTabEducation" data-bs-toggle="tab" data-bs-target="#hvPaneEducation" type="button" role="tab" aria-controls="hvPaneEducation" aria-selected="false">
+                  <i class="bi bi-mortarboard"></i><span>Education &amp; Welfare</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="hvTabGov" data-bs-toggle="tab" data-bs-target="#hvPaneGov" type="button" role="tab" aria-controls="hvPaneGov" aria-selected="false">
+                  <i class="bi bi-card-checklist"></i><span>Gov IDs</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="hvTabHousing" data-bs-toggle="tab" data-bs-target="#hvPaneHousing" type="button" role="tab" aria-controls="hvPaneHousing" aria-selected="false">
+                  <i class="bi bi-house-door"></i><span>Housing</span>
+                </button>
+              </li>
+              <li class="nav-item" role="presentation">
+                <button class="nav-link" id="hvTabMembers" data-bs-toggle="tab" data-bs-target="#hvPaneMembers" type="button" role="tab" aria-controls="hvPaneMembers" aria-selected="false">
+                  <i class="bi bi-people"></i><span>Members</span><span class="hv-tab-count" id="hvMembersTabBadge">0</span>
+                </button>
+              </li>
+            </ul>
+          </div>
 
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="hvHeadingTwo">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#hvCollapseTwo" aria-expanded="false" aria-controls="hvCollapseTwo">
-                  Education, Employment, and Social Welfare
-                </button>
-              </h2>
-                <div id="hvCollapseTwo" class="accordion-collapse collapse" aria-labelledby="hvHeadingTwo" data-bs-parent="#hvAccordion">
-                  <div class="accordion-body">
-                    <div class="kv-grid hv-education-grid">
-                      <div class="hv-education-top">
-                        <div class="kv"><span class="k">Education Attainment</span><span class="v" id="hvHeadEducation">-</span></div>
-                        <div class="kv"><span class="k">Degree/Course</span><span class="v" id="hvHeadDegree">-</span></div>
-                      </div>
-                      <div class="kv wide"><span class="k">School</span><span class="v" id="hvHeadSchool">-</span></div>
-                      <div class="kv"><span class="k">School Type</span><span class="v" id="hvHeadSchoolType">-</span></div>
-                      <div class="kv"><span class="k">Drop Out</span><span class="v" id="hvHeadDropout">-</span></div>
-                      <div class="kv"><span class="k">OSY</span><span class="v" id="hvHeadOSY">-</span></div>
-                      <div class="kv"><span class="k">Studying</span><span class="v" id="hvHeadCurrentlyStudying">-</span></div>
-                      <div class="kv"><span class="k">Occupation</span><span class="v" id="hvHeadOccupation">-</span></div>
-                      <div class="kv"><span class="k">Employment Status</span><span class="v" id="hvHeadEmploymentStatus">-</span></div>
-                      <div class="kv"><span class="k">Work Type</span><span class="v" id="hvHeadWorkType">-</span></div>
-                      <div class="kv"><span class="k">Monthly Income</span><span class="v" id="hvHeadIncome">-</span></div>
-                      <div class="kv"><span class="k">4Ps</span><span class="v" id="hvHead4ps">-</span></div>
-                      <div class="kv"><span class="k">Senior</span><span class="v" id="hvHeadSenior">-</span></div>
-                      <div class="kv"><span class="k">PWD</span><span class="v" id="hvHeadPWD">-</span></div>
-                      <div class="kv"><span class="k">Indigenous People</span><span class="v" id="hvHeadIP">-</span></div>
-                      <div class="kv"><span class="k">Solo Parent</span><span class="v" id="hvHeadSoloParent">-</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="hvHeadingThree">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#hvCollapseThree" aria-expanded="false" aria-controls="hvCollapseThree">
-                  Voter and Government IDs
-                </button>
-              </h2>
-              <div id="hvCollapseThree" class="accordion-collapse collapse" aria-labelledby="hvHeadingThree" data-bs-parent="#hvAccordion">
-                <div class="accordion-body">
-                  <div class="kv-grid hv-government-grid">
-                    <div class="kv"><span class="k">Registered Voter</span><span class="v" id="hvHeadVoter">-</span></div>
-                    <div class="kv"><span class="k">Precinct</span><span class="v" id="hvHeadPrecinct">-</span></div>
-                    <div class="kv"><span class="k">SSS</span><span class="v" id="hvHeadSSS">-</span></div>
-                    <div class="kv"><span class="k">PhilHealth</span><span class="v" id="hvHeadPhilhealth">-</span></div>
-                    <div class="kv"><span class="k">GSIS</span><span class="v" id="hvHeadGSIS">-</span></div>
-                    <div class="kv"><span class="k">TIN</span><span class="v" id="hvHeadTIN">-</span></div>
-                    <div class="kv"><span class="k">PhilSys ID</span><span class="v" id="hvHeadPhilID">-</span></div>
-                    <div class="kv"><span class="k">Driver's License</span><span class="v" id="hvHeadDriver">-</span></div>
-                    <div class="kv"><span class="k">Passport</span><span class="v" id="hvHeadPassport">-</span></div>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="hvHeadingFour">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#hvCollapseFour" aria-expanded="false" aria-controls="hvCollapseFour">
-                  Household and Housing Information
-                </button>
-              </h2>
-                <div id="hvCollapseFour" class="accordion-collapse collapse" aria-labelledby="hvHeadingFour" data-bs-parent="#hvAccordion">
-                  <div class="accordion-body">
-                    <div class="hv-house-layout">
-                      <div class="kv-grid hv-house-grid">
-                        <div class="kv"><span class="k">Members</span><span class="v" id="hvHouseNumMembers">-</span></div>
-                        <div class="kv"><span class="k">Relation to Head</span><span class="v" id="hvHouseRelationToHead">-</span></div>
-                        <div class="kv"><span class="k">Children</span><span class="v" id="hvHouseNumChildren">-</span></div>
-                        <div class="kv"><span class="k">Marital Partner</span><span class="v" id="hvHousePartnerName">-</span></div>
-                        <div class="kv"><span class="k">Ownership</span><span class="v" id="hvHouseOwnership">-</span></div>
-                        <div class="kv"><span class="k">House Type</span><span class="v" id="hvHouseType">-</span></div>
-                        <div class="kv"><span class="k">Rooms</span><span class="v" id="hvHouseRooms">-</span></div>
-                        <div class="kv"><span class="k">Toilet</span><span class="v" id="hvHouseToilet">-</span></div>
-                      </div>
-                      <div class="kv-grid hv-house-grid-bottom">
-                        <div class="kv"><span class="k">Electricity</span><span class="v" id="hvHouseElectricity">-</span></div>
-                        <div class="kv"><span class="k">Internet</span><span class="v" id="hvHouseInternet">-</span></div>
-                        <div class="kv"><span class="k">Water Source</span><span class="v" id="hvHouseWater">-</span></div>
-                      </div>
+          <div class="hv-workspace-body tab-content" id="hvWorkspaceTabContent">
+            <!-- TAB 1: OVERVIEW -->
+            <div class="tab-pane fade show active" id="hvPaneOverview" role="tabpanel" aria-labelledby="hvTabOverview" tabindex="0">
+              <div class="hv-primary-panels">
+                <section class="hv-primary-identity" aria-label="Contact and location">
+                  <div class="hv-contact-block">
+                    <p class="hv-primary-group-title"><i class="bi bi-geo-alt" aria-hidden="true"></i> Contact &amp; Location</p>
+                    <div class="kv-grid hv-contact-grid">
+                      <div class="kv"><span class="k">Contact</span><span class="v" id="hvHeadContact">-</span></div>
+                      <div class="kv"><span class="k">Zone / Purok</span><span class="v" id="hvHeadZone">-</span></div>
+                      <div class="kv hv-address-kv"><span class="k">Full Address</span><span class="v" id="hvHeadAddress">-</span></div>
                     </div>
                   </div>
+                </section>
+
+                <section class="hv-primary-group hv-primary-group-snapshot" aria-label="Household snapshot">
+                  <p class="hv-primary-group-title"><i class="bi bi-house-door" aria-hidden="true"></i> Household Snapshot</p>
+                  <div class="kv-grid hv-snapshot-grid">
+                    <div class="kv"><span class="k">Occupation</span><span class="v" id="hvPrimaryOccupation">-</span></div>
+                    <div class="kv"><span class="k">Children</span><span class="v" id="hvPrimaryChildren">-</span></div>
+                    <div class="kv"><span class="k">Ownership</span><span class="v" id="hvPrimaryOwnership">-</span></div>
+                    <div class="kv"><span class="k">House Type</span><span class="v" id="hvPrimaryHouseType">-</span></div>
+                  </div>
+                </section>
+              </div>
+            </div>
+
+            <!-- TAB 2: PERSONAL -->
+            <div class="tab-pane fade" id="hvPanePersonal" role="tabpanel" aria-labelledby="hvTabPersonal" tabindex="0">
+              <div class="hv-section-label">Personal Background</div>
+              <div class="kv-grid hv-personal-grid">
+                <div class="kv"><span class="k">Birthday</span><span class="v" id="hvHeadBirthday">-</span></div>
+                <div class="kv"><span class="k">Age</span><span class="v" id="hvHeadAgeInPersonal">-</span></div>
+                <div class="kv"><span class="k">Citizenship</span><span class="v" id="hvHeadCitizenship">-</span></div>
+                <div class="kv"><span class="k">Religion</span><span class="v" id="hvHeadReligion">-</span></div>
+                <div class="kv"><span class="k">Blood Type</span><span class="v" id="hvHeadBlood">-</span></div>
+                <div class="kv"><span class="k">Height</span><span class="v" id="hvHeadHeight">-</span></div>
+                <div class="kv"><span class="k">Weight</span><span class="v" id="hvHeadWeight">-</span></div>
+                <div class="kv"><span class="k">Pregnant</span><span class="v" id="hvHeadPregnant">-</span></div>
+              </div>
+            </div>
+
+            <!-- TAB 3: EDUCATION, EMPLOYMENT & SOCIAL WELFARE -->
+            <div class="tab-pane fade" id="hvPaneEducation" role="tabpanel" aria-labelledby="hvTabEducation" tabindex="0">
+              <div class="hv-section-label">Education</div>
+              <div class="kv-grid hv-grid-12">
+                <div class="kv span-6"><span class="k">Education Attainment</span><span class="v" id="hvHeadEducation">-</span></div>
+                <div class="kv span-6"><span class="k">Degree / Course</span><span class="v" id="hvHeadDegree">-</span></div>
+                <div class="kv span-8"><span class="k">School</span><span class="v" id="hvHeadSchool">-</span></div>
+                <div class="kv span-4"><span class="k">School Type</span><span class="v" id="hvHeadSchoolType">-</span></div>
+                <div class="kv span-4"><span class="k">Studying</span><span class="v" id="hvHeadCurrentlyStudying">-</span></div>
+                <div class="kv span-4"><span class="k">Drop Out</span><span class="v" id="hvHeadDropout">-</span></div>
+                <div class="kv span-4"><span class="k">OSY</span><span class="v" id="hvHeadOSY">-</span></div>
+              </div>
+
+              <div class="hv-section-label hv-section-label-spaced">Employment</div>
+              <div class="kv-grid hv-grid-12">
+                <div class="kv span-3"><span class="k">Occupation</span><span class="v" id="hvHeadOccupation">-</span></div>
+                <div class="kv span-3"><span class="k">Employment Status</span><span class="v" id="hvHeadEmploymentStatus">-</span></div>
+                <div class="kv span-3"><span class="k">Work Type</span><span class="v" id="hvHeadWorkType">-</span></div>
+                <div class="kv span-3"><span class="k">Monthly Income</span><span class="v" id="hvHeadIncome">-</span></div>
+              </div>
+
+              <div class="hv-section-label hv-section-label-spaced">Social Welfare</div>
+              <div class="kv-grid hv-welfare-grid">
+                <div class="kv"><span class="k">4Ps</span><span class="v" id="hvHead4ps">-</span></div>
+                <div class="kv"><span class="k">Senior</span><span class="v" id="hvHeadSenior">-</span></div>
+                <div class="kv"><span class="k">PWD</span><span class="v" id="hvHeadPWD">-</span></div>
+                <div class="kv"><span class="k">Indigenous People</span><span class="v" id="hvHeadIP">-</span></div>
+                <div class="kv"><span class="k">Solo Parent</span><span class="v" id="hvHeadSoloParent">-</span></div>
+              </div>
+            </div>
+
+            <!-- TAB 4: VOTER & GOVERNMENT IDS -->
+            <div class="tab-pane fade" id="hvPaneGov" role="tabpanel" aria-labelledby="hvTabGov" tabindex="0">
+              <div class="hv-section-label">Voter Registration</div>
+              <div class="kv-grid hv-grid-12">
+                <div class="kv span-6"><span class="k">Registered Voter</span><span class="v" id="hvHeadVoter">-</span></div>
+                <div class="kv span-6"><span class="k">Precinct</span><span class="v" id="hvHeadPrecinct">-</span></div>
+              </div>
+
+              <div class="hv-section-label hv-section-label-spaced">Government IDs</div>
+              <div class="kv-grid hv-gov-ids-grid">
+                <div class="kv"><span class="k">PhilSys ID</span><span class="v" id="hvHeadPhilID">-</span></div>
+                <div class="kv"><span class="k">PhilHealth</span><span class="v" id="hvHeadPhilhealth">-</span></div>
+                <div class="kv"><span class="k">SSS</span><span class="v" id="hvHeadSSS">-</span></div>
+                <div class="kv"><span class="k">GSIS</span><span class="v" id="hvHeadGSIS">-</span></div>
+                <div class="kv"><span class="k">TIN</span><span class="v" id="hvHeadTIN">-</span></div>
+                <div class="kv"><span class="k">Driver's License</span><span class="v" id="hvHeadDriver">-</span></div>
+                <div class="kv"><span class="k">Passport</span><span class="v" id="hvHeadPassport">-</span></div>
+              </div>
+            </div>
+
+            <!-- TAB 5: HOUSING -->
+            <div class="tab-pane fade" id="hvPaneHousing" role="tabpanel" aria-labelledby="hvTabHousing" tabindex="0">
+              <div class="hv-section-label">Household &amp; Housing Details</div>
+              <div class="kv-grid hv-house-grid">
+                <div class="kv"><span class="k">Members</span><span class="v" id="hvHouseNumMembers">-</span></div>
+                <div class="kv"><span class="k">Relation to Head</span><span class="v" id="hvHouseRelationToHead">-</span></div>
+                <div class="kv"><span class="k">Children</span><span class="v" id="hvHouseNumChildren">-</span></div>
+                <div class="kv"><span class="k">Marital Partner</span><span class="v" id="hvHousePartnerName">-</span></div>
+                <div class="kv"><span class="k">Ownership</span><span class="v" id="hvHouseOwnership">-</span></div>
+                <div class="kv"><span class="k">House Type</span><span class="v" id="hvHouseType">-</span></div>
+                <div class="kv"><span class="k">Rooms</span><span class="v" id="hvHouseRooms">-</span></div>
+                <div class="kv"><span class="k">Toilet</span><span class="v" id="hvHouseToilet">-</span></div>
+              </div>
+
+              <div class="hv-section-label hv-section-label-spaced">Utilities</div>
+              <div class="kv-grid hv-house-grid-bottom">
+                <div class="kv"><span class="k">Electricity</span><span class="v" id="hvHouseElectricity">-</span></div>
+                <div class="kv"><span class="k">Internet</span><span class="v" id="hvHouseInternet">-</span></div>
+                <div class="kv"><span class="k">Water Source</span><span class="v" id="hvHouseWater">-</span></div>
+              </div>
+            </div>
+
+            <!-- TAB 6: MEMBERS -->
+            <div class="tab-pane fade" id="hvPaneMembers" role="tabpanel" aria-labelledby="hvTabMembers" tabindex="0">
+              <div class="hv-members-pane-section" id="hv-card-members">
+                <div class="hv-pane-head">
+                  <span class="hv-pane-title"><i class="bi bi-people-fill"></i> Household Members</span>
+                  <span class="hv-members-count-pill" id="hvMembersLabel">0 members</span>
+                </div>
+                <div class="table-responsive">
+                  <table class="table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>#</th><th>Name</th><th>Relation</th><th>Age</th><th>Sex</th><th class="text-end">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody id="hvMembersTable">
+                      <tr><td colspan="6" class="text-muted text-center">No members listed.</td></tr>
+                    </tbody>
+                  </table>
                 </div>
               </div>
 
+              <div class="hv-removed-pane-section" id="hv-card-removed-members" hidden>
+                <div class="hv-pane-head hv-pane-head-spaced">
+                  <span class="hv-pane-title"><i class="bi bi-person-dash-fill text-danger"></i> Removed / Former Members</span>
+                  <span class="hv-members-count-pill hv-members-count-pill-muted" id="hvRemovedMembersLabel">0 removed</span>
+                </div>
+                <div class="table-responsive">
+                  <table class="table align-middle mb-0">
+                    <thead>
+                      <tr>
+                        <th>#</th><th>Name</th><th>Relation</th><th>Age / Sex</th><th>Reason for Removal</th><th>Removed By</th><th>Date Removed</th>
+                      </tr>
+                    </thead>
+                    <tbody id="hvRemovedMembersTable">
+                      <tr><td colspan="7" class="text-muted text-center">No removed members recorded for this year.</td></tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
           </div>
-        </div>
-
-        <div class="hv-card" id="hv-card-members">
-          <div class="hv-head d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-people-fill"></i> Household Members</span>
-            <span class="text-muted small" id="hvMembersLabel">-</span>
-          </div>
-          <div class="table-responsive">
-            <table class="table align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>#</th><th>Name</th><th>Relation</th><th>Age</th><th>Sex</th><th class="text-end">Actions</th>
-                </tr>
-              </thead>
-              <tbody id="hvMembersTable">
-                <tr><td colspan="6" class="text-muted text-center">No members listed.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
-
-        <div class="hv-card" id="hv-card-removed-members" hidden>
-          <div class="hv-head d-flex justify-content-between align-items-center">
-            <span><i class="bi bi-person-dash-fill text-danger"></i> Removed / Former Members</span>
-            <span class="text-muted small" id="hvRemovedMembersLabel">0 removed</span>
-          </div>
-          <div class="table-responsive">
-            <table class="table align-middle mb-0">
-              <thead>
-                <tr>
-                  <th>#</th><th>Name</th><th>Relation</th><th>Age / Sex</th><th>Reason for Removal</th><th>Removed By</th><th>Date Removed</th>
-                </tr>
-              </thead>
-              <tbody id="hvRemovedMembersTable">
-                <tr><td colspan="7" class="text-muted text-center">No removed members recorded for this year.</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+        </section>
       </section>
     </main>
   </div>
@@ -420,10 +430,10 @@ $pickerBottomSheetVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bo
   </div>
 
   <!-- MEMBER DETAILS MODAL -->
-  <div class="modal fade" id="memberDetailsModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered">
-      <div class="modal-content modern-modal">
-        <div class="modal-header border-0 pb-0">
+  <div class="modal fade" id="memberDetailsModal" tabindex="-1" aria-labelledby="mdHeaderName" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered member-details-dialog">
+      <div class="modal-content modern-modal member-details-content">
+        <div class="modal-header member-details-header">
           <div class="hv-member-modal-identity">
             <div class="hv-member-modal-avatar">
               <img id="mdProfilePhoto" class="hv-photo-image" alt="Household member" hidden>
@@ -432,126 +442,128 @@ $pickerBottomSheetVersion = (string) (@filemtime(__DIR__ . '/assets/js/picker-bo
               </span>
             </div>
             <div class="hv-member-modal-copy">
-              <h5 class="modal-title mb-1">Member Details</h5>
-              <p class="text-muted small mb-0" id="mdRelation">-</p>
+              <h5 class="modal-title member-modal-name" id="mdHeaderName">Member Details</h5>
+              <div class="member-modal-badges">
+                <span class="member-meta-pill member-meta-pill-accent" id="mdBadgeRelation">-</span>
+                <span class="member-meta-pill" id="mdBadgeResidentId">-</span>
+                <span class="member-meta-pill" id="mdBadgeHouseholdId">-</span>
+              </div>
+              <span class="visually-hidden" id="mdRelation">-</span>
             </div>
           </div>
-          <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+          <button type="button" class="btn-close member-details-close" data-bs-dismiss="modal" aria-label="Close"></button>
         </div>
-        <div class="modal-body pt-3">
-          <div class="accordion member-modal-accordion" id="memberDetailsAccordion">
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="memberDetailsBasicHead">
-                <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#memberDetailsBasic" aria-expanded="true" aria-controls="memberDetailsBasic">
-                  Basic Information
-                </button>
-              </h2>
-              <div id="memberDetailsBasic" class="accordion-collapse collapse show" aria-labelledby="memberDetailsBasicHead" data-bs-parent="#memberDetailsAccordion">
-                <div class="accordion-body">
-                  <div class="member-detail-grid">
-                    <div class="member-detail-item"><span class="k">Full Name</span><span class="v" id="mdName">-</span></div>
-                    <div class="member-detail-item"><span class="k">Relation</span><span class="v" id="mdRelationToHeadValue">-</span></div>
-                    <div class="member-detail-item"><span class="k">Birthday</span><span class="v" id="mdBirthday">-</span></div>
-                    <div class="member-detail-item"><span class="k">Age</span><span class="v" id="mdAge">-</span></div>
-                    <div class="member-detail-item"><span class="k">Sex</span><span class="v" id="mdSex">-</span></div>
-                    <div class="member-detail-item"><span class="k">Civil Status</span><span class="v" id="mdCivilStatus">-</span></div>
-                    <div class="member-detail-item"><span class="k">Citizenship</span><span class="v" id="mdCitizenship">-</span></div>
-                    <div class="member-detail-item"><span class="k">Religion</span><span class="v" id="mdReligion">-</span></div>
-                    <div class="member-detail-item"><span class="k">Blood Type</span><span class="v" id="mdBloodType">-</span></div>
-                    <div class="member-detail-item"><span class="k">Pregnant</span><span class="v" id="mdPregnant">-</span></div>
-                    <div class="member-detail-item"><span class="k">Height</span><span class="v" id="mdHeight">-</span></div>
-                    <div class="member-detail-item"><span class="k">Weight</span><span class="v" id="mdWeight">-</span></div>
-                  </div>
-                </div>
+
+        <div class="member-details-tabs-wrap">
+          <ul class="nav member-details-tabs" id="memberDetailsTabs" role="tablist">
+            <li class="nav-item" role="presentation">
+              <button class="nav-link active" id="memberDetailsBasicTab" data-bs-toggle="tab" data-bs-target="#memberDetailsBasic" type="button" role="tab" aria-controls="memberDetailsBasic" aria-selected="true">
+                <i class="bi bi-person"></i><span>Basic Info</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="memberDetailsContactTab" data-bs-toggle="tab" data-bs-target="#memberDetailsContact" type="button" role="tab" aria-controls="memberDetailsContact" aria-selected="false">
+                <i class="bi bi-geo-alt"></i><span>Contact &amp; Address</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="memberDetailsProfileTab" data-bs-toggle="tab" data-bs-target="#memberDetailsProfile" type="button" role="tab" aria-controls="memberDetailsProfile" aria-selected="false">
+                <i class="bi bi-mortarboard"></i><span>Education &amp; Work</span>
+              </button>
+            </li>
+            <li class="nav-item" role="presentation">
+              <button class="nav-link" id="memberDetailsGovTab" data-bs-toggle="tab" data-bs-target="#memberDetailsGov" type="button" role="tab" aria-controls="memberDetailsGov" aria-selected="false">
+                <i class="bi bi-card-checklist"></i><span>Gov IDs &amp; Welfare</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+
+        <div class="modal-body member-details-body">
+          <div class="tab-content" id="memberDetailsTabContent">
+            <div class="tab-pane fade show active" id="memberDetailsBasic" role="tabpanel" aria-labelledby="memberDetailsBasicTab" tabindex="0">
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-6"><span class="k">Full Name</span><span class="v" id="mdName">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">Relation</span><span class="v" id="mdRelationToHeadValue">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">Birthday</span><span class="v" id="mdBirthday">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Age</span><span class="v" id="mdAge">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Sex</span><span class="v" id="mdSex">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Civil Status</span><span class="v" id="mdCivilStatus">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Citizenship</span><span class="v" id="mdCitizenship">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Religion</span><span class="v" id="mdReligion">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Blood Type</span><span class="v" id="mdBloodType">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Pregnant</span><span class="v" id="mdPregnant">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Height</span><span class="v" id="mdHeight">-</span></div>
+                <div class="member-detail-item span-2"><span class="k">Weight</span><span class="v" id="mdWeight">-</span></div>
               </div>
             </div>
 
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="memberDetailsContactHead">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#memberDetailsContact" aria-expanded="false" aria-controls="memberDetailsContact">
-                  Contact and Address
-                </button>
-              </h2>
-              <div id="memberDetailsContact" class="accordion-collapse collapse" aria-labelledby="memberDetailsContactHead" data-bs-parent="#memberDetailsAccordion">
-                <div class="accordion-body">
-                  <div class="member-detail-grid member-detail-grid--contact">
-                    <div class="member-detail-item"><span class="k">Contact</span><span class="v" id="mdContact">-</span></div>
-                    <div class="member-detail-item"><span class="k">Zone</span><span class="v" id="mdZone">-</span></div>
-                    <div class="member-detail-item"><span class="k">Barangay</span><span class="v" id="mdBarangay">-</span></div>
-                    <div class="member-detail-item"><span class="k">City/Municipality</span><span class="v" id="mdCity">-</span></div>
-                    <div class="member-detail-item"><span class="k">Province</span><span class="v" id="mdProvince">-</span></div>
-                    <div class="member-detail-item"><span class="k">Address</span><span class="v" id="mdAddress">-</span></div>
-                  </div>
-                </div>
+            <div class="tab-pane fade" id="memberDetailsContact" role="tabpanel" aria-labelledby="memberDetailsContactTab" tabindex="0">
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-6"><span class="k">Contact</span><span class="v" id="mdContact">-</span></div>
+                <div class="member-detail-item span-6"><span class="k">Zone</span><span class="v" id="mdZone">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Barangay</span><span class="v" id="mdBarangay">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">City / Municipality</span><span class="v" id="mdCity">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Province</span><span class="v" id="mdProvince">-</span></div>
+                <div class="member-detail-item span-12"><span class="k">Address</span><span class="v" id="mdAddress">-</span></div>
               </div>
             </div>
 
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="memberDetailsProfileHead">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#memberDetailsProfile" aria-expanded="false" aria-controls="memberDetailsProfile">
-                  Education and Employment
-                </button>
-              </h2>
-              <div id="memberDetailsProfile" class="accordion-collapse collapse" aria-labelledby="memberDetailsProfileHead" data-bs-parent="#memberDetailsAccordion">
-                <div class="accordion-body">
-                  <div class="member-profile-grid-top">
-                    <div class="member-detail-item"><span class="k">Education</span><span class="v" id="mdEducation">-</span></div>
-                    <div class="member-detail-item"><span class="k">Degree/Course</span><span class="v" id="mdDegree">-</span></div>
-                    <div class="member-detail-item"><span class="k">School Name</span><span class="v" id="mdSchoolName">-</span></div>
-                    <div class="member-detail-item"><span class="k">School Type</span><span class="v" id="mdSchoolType">-</span></div>
-                    <div class="member-detail-item"><span class="k">Dropout</span><span class="v" id="mdDropout">-</span></div>
-                    <div class="member-detail-item"><span class="k">Out of School Youth</span><span class="v" id="mdOSY">-</span></div>
-                    <div class="member-detail-item"><span class="k">Currently Studying</span><span class="v" id="mdCurrentlyStudying">-</span></div>
-                    <div class="member-detail-item"><span class="k">Occupation</span><span class="v" id="mdOccupation">-</span></div>
-                  </div>
-                  <div class="member-profile-grid-bottom">
-                    <div class="member-detail-item"><span class="k">Employment Status</span><span class="v" id="mdEmploymentStatus">-</span></div>
-                    <div class="member-detail-item"><span class="k">Work Type</span><span class="v" id="mdWorkType">-</span></div>
-                    <div class="member-detail-item"><span class="k">Monthly Income</span><span class="v" id="mdMonthlyIncome">-</span></div>
-                  </div>
-                </div>
+            <div class="tab-pane fade" id="memberDetailsProfile" role="tabpanel" aria-labelledby="memberDetailsProfileTab" tabindex="0">
+              <div class="member-detail-section-label">Education</div>
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-6"><span class="k">Education</span><span class="v" id="mdEducation">-</span></div>
+                <div class="member-detail-item span-6"><span class="k">Degree / Course</span><span class="v" id="mdDegree">-</span></div>
+                <div class="member-detail-item span-8"><span class="k">School Name</span><span class="v" id="mdSchoolName">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">School Type</span><span class="v" id="mdSchoolType">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Currently Studying</span><span class="v" id="mdCurrentlyStudying">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Dropout</span><span class="v" id="mdDropout">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Out of School Youth</span><span class="v" id="mdOSY">-</span></div>
+              </div>
+
+              <div class="member-detail-section-label member-detail-section-label-spaced">Employment</div>
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-6"><span class="k">Occupation</span><span class="v" id="mdOccupation">-</span></div>
+                <div class="member-detail-item span-6"><span class="k">Employment Status</span><span class="v" id="mdEmploymentStatus">-</span></div>
+                <div class="member-detail-item span-6"><span class="k">Work Type</span><span class="v" id="mdWorkType">-</span></div>
+                <div class="member-detail-item span-6"><span class="k">Monthly Income</span><span class="v" id="mdMonthlyIncome">-</span></div>
               </div>
             </div>
 
-            <div class="accordion-item">
-              <h2 class="accordion-header" id="memberDetailsGovHead">
-                <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#memberDetailsGov" aria-expanded="false" aria-controls="memberDetailsGov">
-                  Government IDs and Social Welfare
-                </button>
-              </h2>
-              <div id="memberDetailsGov" class="accordion-collapse collapse" aria-labelledby="memberDetailsGovHead" data-bs-parent="#memberDetailsAccordion">
-                <div class="accordion-body">
-                  <div class="member-gov-grid-top">
-                    <div class="member-detail-item"><span class="k">4Ps Beneficiary</span><span class="v" id="md4ps">-</span></div>
-                    <div class="member-detail-item"><span class="k">PWD</span><span class="v" id="mdPWD">-</span></div>
-                    <div class="member-detail-item"><span class="k">Senior Citizen</span><span class="v" id="mdSenior">-</span></div>
-                    <div class="member-detail-item"><span class="k">Indigenous People</span><span class="v" id="mdIP">-</span></div>
-                    <div class="member-detail-item"><span class="k">Solo Parent</span><span class="v" id="mdSoloParent">-</span></div>
-                  </div>
-                  <div class="member-gov-grid-bottom">
-                    <div class="member-detail-item"><span class="k">Registered Voter</span><span class="v" id="mdVoter">-</span></div>
-                    <div class="member-detail-item"><span class="k">Precinct</span><span class="v" id="mdPrecinct">-</span></div>
-                    <div class="member-detail-item"><span class="k">SSS</span><span class="v" id="mdSSS">-</span></div>
-                    <div class="member-detail-item"><span class="k">PhilHealth</span><span class="v" id="mdPhilhealth">-</span></div>
-                    <div class="member-detail-item"><span class="k">GSIS</span><span class="v" id="mdGSIS">-</span></div>
-                    <div class="member-detail-item"><span class="k">TIN</span><span class="v" id="mdTIN">-</span></div>
-                    <div class="member-detail-item"><span class="k">PhilSys ID</span><span class="v" id="mdPhilID">-</span></div>
-                    <div class="member-detail-item"><span class="k">Driver's License</span><span class="v" id="mdDriverLicense">-</span></div>
-                    <div class="member-detail-item"><span class="k">Passport</span><span class="v" id="mdPassport">-</span></div>
-                  </div>
-                </div>
+            <div class="tab-pane fade" id="memberDetailsGov" role="tabpanel" aria-labelledby="memberDetailsGovTab" tabindex="0">
+              <div class="member-detail-section-label">Social Welfare &amp; Voter Status</div>
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-4"><span class="k">4Ps Beneficiary</span><span class="v" id="md4ps">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">PWD</span><span class="v" id="mdPWD">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Senior Citizen</span><span class="v" id="mdSenior">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Solo Parent</span><span class="v" id="mdSoloParent">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Indigenous People</span><span class="v" id="mdIP">-</span></div>
+                <div class="member-detail-item span-4"><span class="k">Registered Voter</span><span class="v" id="mdVoter">-</span></div>
+              </div>
+
+              <div class="member-detail-section-label member-detail-section-label-spaced">Government IDs &amp; Precinct</div>
+              <div class="member-detail-grid member-grid-12">
+                <div class="member-detail-item span-3"><span class="k">Precinct</span><span class="v" id="mdPrecinct">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">PhilSys ID</span><span class="v" id="mdPhilID">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">PhilHealth</span><span class="v" id="mdPhilhealth">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">SSS</span><span class="v" id="mdSSS">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">GSIS</span><span class="v" id="mdGSIS">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">TIN</span><span class="v" id="mdTIN">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">Driver's License</span><span class="v" id="mdDriverLicense">-</span></div>
+                <div class="member-detail-item span-3"><span class="k">Passport</span><span class="v" id="mdPassport">-</span></div>
               </div>
             </div>
           </div>
         </div>
-        <div class="modal-footer border-0 pt-0 member-modal-footer">
-          <button type="button" class="btn btn-outline-primary btn-modern role-secretary-only" id="memberDetailsEditBtn">
+
+        <div class="modal-footer member-modal-footer">
+          <button type="button" class="btn btn-outline-primary btn-modern btn-sm role-secretary-only" id="memberDetailsEditBtn">
             <i class="bi bi-pencil"></i> Edit Member
           </button>
-          <button type="button" class="btn btn-outline-danger btn-modern role-secretary-only" id="memberDetailsDeleteBtn">
+          <button type="button" class="btn btn-outline-danger btn-modern btn-sm role-secretary-only" id="memberDetailsDeleteBtn">
             <i class="bi bi-trash"></i> Delete Member
           </button>
-          <button type="button" class="btn btn-secondary btn-modern" data-bs-dismiss="modal">Close</button>
+          <button type="button" class="btn btn-secondary btn-modern btn-sm" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
     </div>
