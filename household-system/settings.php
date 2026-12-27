@@ -965,9 +965,9 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
   </div>
 
   <div class="modal fade" id="backupPreviewModal" tabindex="-1" aria-hidden="true">
-    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-      <div class="modal-content modern-modal">
-        <div class="modal-header border-0 pb-0 backup-preview-modal-header">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable backup-preview-dialog">
+      <div class="modal-content modern-modal backup-preview-modal-content">
+        <div class="modal-header backup-preview-modal-header">
           <div class="backup-preview-modal-copy">
             <h5 class="modal-title mb-1">Backup Preview</h5>
             <p class="small text-muted mb-0" id="backupPreviewMessage">Select a backup file to preview the years and contents before restore.</p>
@@ -977,49 +977,55 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
             <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
           </div>
         </div>
-        <div class="modal-body pt-3">
-          <div class="backup-preview-card backup-preview-card-modal">
-            <div class="backup-preview-file-panel">
+        <div class="modal-body backup-preview-modal-body">
+          <div class="backup-preview-file-panel">
+            <span class="backup-preview-file-icon" aria-hidden="true"><i class="bi bi-file-earmark-zip"></i></span>
+            <div class="backup-preview-file-meta">
               <span class="backup-preview-panel-label">Selected Backup File</span>
               <div class="backup-preview-file-name" id="backupPreviewFileName">No file selected</div>
             </div>
-            <div class="backup-preview-grid backup-preview-grid-summary">
-              <div class="backup-preview-item backup-preview-item-created">
-                <span class="k">Backup Created</span>
-                <span class="v" id="backupPreviewCreatedAt">-</span>
-              </div>
-              <div class="backup-preview-item">
-                <span class="k">Years In Data</span>
-                <span class="v" id="backupPreviewYears">-</span>
-              </div>
-              <div class="backup-preview-item">
-                <span class="k">Tables</span>
-                <span class="v" id="backupPreviewTables">-</span>
-              </div>
-              <div class="backup-preview-item">
-                <span class="k">Rows In Scope</span>
-                <span class="v" id="backupPreviewRows">-</span>
-              </div>
-              <div class="backup-preview-item">
-                <span class="k">Household Rows</span>
-                <span class="v" id="backupPreviewHouseholds">-</span>
-              </div>
-              <div class="backup-preview-item">
-                <span class="k">Household Photos</span>
-                <span class="v" id="backupPreviewPhotos">-</span>
-              </div>
+          </div>
+
+          <div class="backup-preview-grid backup-preview-grid-summary">
+            <div class="backup-preview-item backup-preview-item-created">
+              <span class="k">Backup Created</span>
+              <span class="v" id="backupPreviewCreatedAt">-</span>
             </div>
-            <div class="backup-preview-detail-grid">
-              <div class="backup-preview-detail-card backup-preview-detail-card-rollovers">
-                <span class="k">Rollover History</span>
-                <div class="backup-preview-pill-list" id="backupPreviewRollovers">-</div>
-              </div>
-              <div class="backup-preview-detail-card backup-preview-detail-card-tables">
-                <span class="k">Included Tables</span>
-                <div class="backup-preview-pill-list backup-preview-pill-list-tables" id="backupPreviewIncludedTables">-</div>
-              </div>
+            <div class="backup-preview-item">
+              <span class="k">Years in Data</span>
+              <span class="v" id="backupPreviewYears">-</span>
+            </div>
+            <div class="backup-preview-item">
+              <span class="k">Household Rows</span>
+              <span class="v" id="backupPreviewHouseholds">-</span>
+            </div>
+            <div class="backup-preview-item">
+              <span class="k">Household Photos</span>
+              <span class="v" id="backupPreviewPhotos">-</span>
+            </div>
+            <div class="backup-preview-item">
+              <span class="k">Tables</span>
+              <span class="v" id="backupPreviewTables">-</span>
+            </div>
+            <div class="backup-preview-item">
+              <span class="k">Rows in Scope</span>
+              <span class="v" id="backupPreviewRows">-</span>
             </div>
           </div>
+
+          <div class="backup-preview-detail-stack">
+            <div class="backup-preview-detail-card">
+              <span class="k">Included Tables</span>
+              <div class="backup-preview-pill-list backup-preview-pill-list-tables" id="backupPreviewIncludedTables">-</div>
+            </div>
+            <div class="backup-preview-detail-card">
+              <span class="k">Rollover History</span>
+              <div class="backup-preview-pill-list" id="backupPreviewRollovers">-</div>
+            </div>
+          </div>
+        </div>
+        <div class="modal-footer backup-preview-modal-footer">
+          <button type="button" class="btn btn-light border px-4" data-bs-dismiss="modal">Close</button>
         </div>
       </div>
     </div>
