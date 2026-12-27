@@ -626,7 +626,7 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
             <div class="settings-section-head">
               <div>
                 <h5 class="mb-1">Backup & Restore</h5>
-                <p class="small text-muted mb-0">Protect and recover household, resident, and private photo records without changing user credentials.</p>
+                <p class="small text-muted mb-0">Back up or restore household records and photos.</p>
               </div>
               <span class="badge bg-success-subtle text-success" id="backupHealthBadge">Healthy</span>
             </div>
@@ -657,74 +657,78 @@ $staffCanReplaceHead = auth_get_setting($settingsPdo, 'staff_can_replace_head', 
                 <ul class="small text-muted mb-0 ps-3 d-none" id="backupEnvironmentList"></ul>
               </div>
             </div>
-              <div class="settings-form-grid">
-                <div>
-                  <label class="form-label small">Backup Schedule</label>
-                  <select class="form-select" id="backupScheduleSelect">
-                  <option>Daily at 9:00 PM</option>
-                  <option>Weekly (Every Friday)</option>
-                  <option>Manual Only</option>
-                </select>
+            <div class="backup-status-strip" aria-label="Latest backup summary">
+              <div class="backup-status-item">
+                <span class="backup-status-label">Last Backup</span>
+                <span class="backup-status-value" id="backupLastBackup">Not available</span>
               </div>
-              <div>
-                <label class="form-label small">Storage Location</label>
-                <select class="form-select" id="backupStorageLocationSelect">
-                  <option>Local Server</option>
-                  <option>External Drive</option>
-                  <option>Cloud Storage</option>
-                </select>
+              <div class="backup-status-item">
+                <span class="backup-status-label">Backup Size</span>
+                <span class="backup-status-value" id="backupSizeDisplay">N/A</span>
               </div>
-              <div>
-                <label class="form-label small">Backup Coverage</label>
-                <select class="form-select" id="backupCoverageSelect">
-                  <option value="all">All Years</option>
-                  <option value="year">Selected Year Only</option>
-                </select>
-                <div class="form-hint">Choose whether to back up all household years or one year only.</div>
+              <div class="backup-status-item">
+                <span class="backup-status-label">Schedule</span>
+                <span class="backup-status-value" id="backupScheduleSelect">Manual Only</span>
               </div>
-              <div>
-                <label class="form-label small">Backup Year</label>
-                <select class="form-select" id="backupYearSelect">
-                  <option value="">No years available</option>
-                </select>
-                <div class="form-hint">Enabled only when <strong>Selected Year Only</strong> is chosen.</div>
-              </div>
-              <div>
-                <label class="form-label small">Last Backup</label>
-                <input type="text" class="form-control" id="backupLastBackup" value="Not available" readonly>
-              </div>
-              <div>
-                <label class="form-label small">Backup Size</label>
-                <input type="text" class="form-control" id="backupSizeDisplay" value="N/A" readonly>
-              </div>
-                <div class="settings-form-full">
-                  <label class="form-label small">Restore From File</label>
-                  <div class="backup-restore-file-row">
-                    <input type="file" class="visually-hidden" id="backupRestoreFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json,text/json">
-                    <button type="button" class="backup-restore-file-choose" id="backupRestoreFileChooseBtn">
-                      Choose File
-                    </button>
-                    <div class="backup-restore-file-name" id="backupRestoreFileName">No file chosen</div>
-                    <button type="button" class="btn btn-outline-primary btn-sm backup-restore-file-view-btn d-none" id="backupPreviewOpenBtn">
-                      <i class="bi bi-eye"></i> Details
-                    </button>
-                  </div>
-                </div>
-                <div class="settings-form-full">
-                  <div class="small text-muted mb-2" id="backupRestoreNotice">Run Backup first before restoring. Backups are saved as .zip archives (records + household photos); legacy .json backups are still supported for restore.</div>
-                  <div class="d-flex gap-2 flex-wrap justify-content-end backup-restore-actions">
-                    <button type="button" class="btn btn-primary" id="backupRunBtn">
-                      <i class="bi bi-cloud-arrow-up"></i> Run Backup First
-                    </button>
-                  <button type="button" class="btn btn-outline-primary" id="backupDownloadBtn">
-                    <i class="bi bi-download"></i> Download Backup
-                  </button>
-                  <button type="button" class="btn btn-danger" id="backupRestoreBtn">
-                    <i class="bi bi-arrow-repeat"></i> Restore Now
-                  </button>
-                </div>
+              <div class="backup-status-item">
+                <span class="backup-status-label">Storage</span>
+                <span class="backup-status-value" id="backupStorageLocationSelect">Local Server</span>
               </div>
             </div>
+
+            <div class="backup-block">
+              <div class="backup-block-head">
+                <h6 class="backup-block-title">Create Backup</h6>
+                <span class="backup-format-tag">.zip</span>
+              </div>
+              <div class="settings-form-grid">
+                <div>
+                  <label class="form-label small" for="backupCoverageSelect">Backup Coverage</label>
+                  <select class="form-select" id="backupCoverageSelect">
+                    <option value="all">All Years</option>
+                    <option value="year">Selected Year Only</option>
+                  </select>
+                </div>
+                <div>
+                  <label class="form-label small" for="backupYearSelect">Backup Year</label>
+                  <select class="form-select" id="backupYearSelect">
+                    <option value="">No years available</option>
+                  </select>
+                </div>
+              </div>
+              <div class="backup-block-actions backup-restore-actions">
+                <button type="button" class="btn btn-cta" id="backupRunBtn">
+                  <i class="bi bi-cloud-arrow-up"></i> Run Backup
+                </button>
+                <button type="button" class="btn btn-outline-primary" id="backupDownloadBtn">
+                  <i class="bi bi-download"></i> Download Backup
+                </button>
+              </div>
+            </div>
+
+            <div class="backup-block backup-block--restore">
+              <div class="backup-block-head">
+                <h6 class="backup-block-title">Restore from File</h6>
+                <span class="backup-format-tag">.zip / .json</span>
+              </div>
+              <div class="backup-restore-inline">
+                <div class="backup-restore-file-row">
+                  <input type="file" class="visually-hidden" id="backupRestoreFile" accept=".zip,.json,application/zip,application/x-zip-compressed,application/json,text/json">
+                  <button type="button" class="backup-restore-file-choose" id="backupRestoreFileChooseBtn">
+                    <i class="bi bi-folder2-open"></i> Choose File
+                  </button>
+                  <div class="backup-restore-file-name" id="backupRestoreFileName">No file chosen</div>
+                  <button type="button" class="btn btn-outline-primary btn-sm backup-restore-file-view-btn d-none" id="backupPreviewOpenBtn">
+                    <i class="bi bi-eye"></i> Details
+                  </button>
+                </div>
+                <button type="button" class="btn btn-danger backup-restore-submit-btn" id="backupRestoreBtn">
+                  <i class="bi bi-arrow-repeat"></i> Restore Now
+                </button>
+              </div>
+            </div>
+
+            <div class="small text-muted mt-3" id="backupRestoreNotice">Run a backup first before restoring.</div>
           </section>
 
         </div>

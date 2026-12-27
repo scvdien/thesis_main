@@ -977,9 +977,16 @@ body[data-role="secretary"] [data-role="captain-only"]{
 }
 .settings-form-grid .form-control,
 .settings-form-grid .form-select{
-  background:var(--surface-2);
+  background-color:var(--surface-2);
   border:1px solid var(--border);
   border-radius:12px;
+}
+.settings-form-grid .form-select:not(:disabled){
+  cursor:pointer;
+}
+.settings-form-grid .form-select:disabled{
+  opacity:0.65;
+  cursor:not-allowed;
 }
 .form-hint{
   margin-top:6px;
@@ -1013,6 +1020,138 @@ body.role-can-edit .role-secretary-only{
 .settings-rollover-actions{
   margin-left:auto;
   flex:0 0 auto;
+}
+.backup-status-strip{
+  display:grid;
+  grid-template-columns:repeat(4, minmax(0, 1fr));
+  background:var(--surface-2);
+  border:1px solid var(--border);
+  border-radius:12px;
+  margin-bottom:14px;
+  overflow:hidden;
+}
+.backup-status-item{
+  padding:10px 14px;
+  min-width:0;
+  border-right:1px solid var(--border);
+}
+.backup-status-item:last-child{
+  border-right:0;
+}
+.backup-status-label{
+  display:block;
+  font-size:0.72rem;
+  font-weight:600;
+  color:var(--muted);
+  margin-bottom:2px;
+}
+.backup-status-value{
+  display:block;
+  font-size:0.88rem;
+  font-weight:700;
+  color:var(--text);
+  white-space:nowrap;
+  overflow:hidden;
+  text-overflow:ellipsis;
+}
+.backup-block{
+  border:1px solid var(--border);
+  border-radius:14px;
+  padding:15px 16px;
+  background:#ffffff;
+}
+.backup-block + .backup-block{
+  margin-top:12px;
+}
+.backup-block--restore{
+  background:#fffdfd;
+  border-color:#efd2d7;
+}
+.backup-restore-inline{
+  display:flex;
+  align-items:stretch;
+  gap:10px;
+}
+.backup-restore-inline .backup-restore-file-row{
+  flex:1 1 auto;
+  min-width:0;
+  min-height:44px;
+  border-radius:10px;
+}
+.backup-restore-inline .backup-restore-file-choose{
+  gap:6px;
+  font-size:0.86rem;
+  font-weight:600;
+  padding:0 14px;
+}
+.backup-restore-inline .backup-restore-file-name{
+  font-size:0.88rem;
+  padding:0 14px;
+}
+.backup-restore-submit-btn{
+  flex:0 0 auto;
+  min-height:44px;
+  border-radius:10px;
+  padding:0 18px;
+  font-weight:600;
+  white-space:nowrap;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.backup-block-head{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:8px;
+  margin-bottom:12px;
+}
+.backup-block-title{
+  font-size:0.93rem;
+  font-weight:700;
+  color:var(--text);
+  margin:0;
+}
+.backup-block--restore .backup-block-title{
+  color:#b42318;
+}
+.backup-format-tag{
+  font-size:0.74rem;
+  font-weight:600;
+  color:var(--muted);
+}
+.backup-block-actions{
+  display:flex;
+  align-items:center;
+  justify-content:flex-end;
+  gap:8px;
+  flex-wrap:wrap;
+  margin-top:14px;
+  padding-top:12px;
+  border-top:1px solid #eef2f7;
+}
+.backup-block--restore .backup-block-actions{
+  border-top-color:#f6dde1;
+}
+.backup-block-actions .btn{
+  border-radius:10px;
+  padding:8px 15px;
+  font-weight:600;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+}
+.backup-block-actions .btn-cta{
+  border-radius:10px;
+  box-shadow:0 6px 14px rgba(15, 76, 107, 0.2);
+}
+.backup-restore-hint{
+  font-size:0.78rem;
+  color:var(--muted);
+  margin:0;
+  flex:1 1 240px;
 }
 .backup-restore-actions{
   width:100%;
@@ -3270,4 +3409,36 @@ footer.footer {
 .change-head-pill-btn.d-none {
   display: none !important;
 }
+}
+
+/* ===== Backup & Restore Split Layout Responsive ===== */
+@media (max-width: 992px){
+  .backup-status-strip{
+    grid-template-columns:repeat(2, minmax(0, 1fr));
+  }
+  .backup-status-item:nth-child(2n){
+    border-right:0;
+  }
+  .backup-status-item:nth-child(1),
+  .backup-status-item:nth-child(2){
+    border-bottom:1px solid var(--border);
+  }
+}
+@media (max-width: 768px){
+  .backup-block{
+    padding:14px;
+  }
+  .backup-block-actions{
+    flex-direction:column;
+    align-items:stretch;
+  }
+  .backup-block-actions .btn{
+    width:100%;
+  }
+  .backup-restore-inline{
+    flex-direction:column;
+  }
+  .backup-restore-submit-btn{
+    width:100%;
+  }
 }

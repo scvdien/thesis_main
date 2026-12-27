@@ -161,7 +161,7 @@ const ACTIVE_USERS_REFRESH_INTERVAL_MS = 30000;
 const BARANGAY_PROFILE_SEAL_MAX_SIZE_BYTES = 2 * 1024 * 1024;
 const BARANGAY_PROFILE_SEAL_ALLOWED_TYPES = ['image/png', 'image/jpeg', 'image/jpg', 'image/webp'];
 const DEFAULT_BACKUP_RESTORE_MAX_FILE_SIZE_BYTES = 128 * 1024 * 1024;
-const BACKUP_RESTORE_PRIORITY_NOTICE = 'Run Backup first before restoring. Backups are saved as .zip archives (records + household photos); legacy .json backups are still supported for restore.';
+const BACKUP_RESTORE_PRIORITY_NOTICE = 'Run a backup first before restoring.';
 const csrfToken = document.querySelector('meta[name="csrf-token"]')?.getAttribute('content') || '';
 
 const settingsState = {
@@ -1750,10 +1750,22 @@ const renderBackupRestoreState = () => {
   const yearModeActive = selectedCoverageMode === 'year';
   renderBackupDatabaseSetupState(databaseSetup);
   renderBackupEnvironmentState(environmentStatus);
-  syncSelectByText(backupScheduleSelect, backup.schedule);
-  syncSelectByText(backupStorageLocationSelect, backup.storageLocation);
-  if (backupScheduleSelect) backupScheduleSelect.disabled = true;
-  if (backupStorageLocationSelect) backupStorageLocationSelect.disabled = true;
+  const setBackupStatusField = (element, text, fallback, title = '') => {
+    if (!element) return;
+    const resolved = normalizeText(text) || fallback;
+    if (element.tagName === 'SELECT') {
+      syncSelectByText(element, resolved);
+      element.disabled = true;
+    } else if (element.tagName === 'INPUT') {
+      element.value = resolved;
+    } else {
+      element.textContent = resolved;
+    }
+    element.title = title || resolved;
+  };
+
+  setBackupStatusField(backupScheduleSelect, backup.schedule, 'Manual Only');
+  setBackupStatusField(backupStorageLocationSelect, backup.storageLocation, 'Local Server');
   if (backupCoverageSelect) {
     backupCoverageSelect.value = selectedCoverageMode;
     backupCoverageSelect.disabled = isBackupActionBusy || isSettingsMutating;
@@ -1769,17 +1781,11 @@ const renderBackupRestoreState = () => {
     }
   }
 
-  if (backupLastBackupInput) {
-    const displayValue = backup.available ? formatBackupDateTime(backup.lastBackupAt) : 'Not available';
-    backupLastBackupInput.value = displayValue;
-    backupLastBackupInput.title = backup.lastBackupAt || '';
-  }
+  const displayLastBackup = backup.available ? formatBackupDateTime(backup.lastBackupAt) : 'Not available';
+  setBackupStatusField(backupLastBackupInput, displayLastBackup, 'Not available', backup.lastBackupAt || '');
 
-  if (backupSizeDisplayInput) {
-    const displaySize = backup.lastBackupSizeLabel || formatBackupSize(backup.lastBackupSizeBytes);
-    backupSizeDisplayInput.value = backup.available ? displaySize : 'N/A';
-    backupSizeDisplayInput.title = backup.available ? displaySize : '';
-  }
+  const displaySize = backup.available ? (backup.lastBackupSizeLabel || formatBackupSize(backup.lastBackupSizeBytes)) : 'N/A';
+  setBackupStatusField(backupSizeDisplayInput, displaySize, 'N/A', backup.available ? displaySize : '');
 
   if (backupHealthBadge) {
     backupHealthBadge.classList.remove(
